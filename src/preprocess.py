@@ -2,11 +2,9 @@ import os
 import glob
 import numpy as np
 
-
 def load_velodyne(bin_path):
     scan = np.fromfile(bin_path, dtype=np.float32)
     return scan.reshape((-1, 4))
-
 
 def parse_calib(calib_path):
     with open(calib_path, 'r') as f:
@@ -21,7 +19,6 @@ def parse_calib(calib_path):
     R0 = np.eye(4)
     R0[:3, :3] = calib['R0_rect'].reshape(3, 3)
     return Tr, R0
-
 
 def parse_labels(label_path):
     objects = []
@@ -38,7 +35,6 @@ def parse_labels(label_path):
                     'ry': float(d[14])
                 })
     return objects
-
 
 def extract_object_points(points, obj, Tr, R0):
     pts_homo = np.hstack((points[:, :3], np.ones((points.shape[0], 1))))
@@ -61,7 +57,6 @@ def extract_object_points(points, obj, Tr, R0):
     )
     return points[mask]
 
-
 def sample_points(points, num_points=1024):
     num_current = points.shape[0]
     if num_current == 0:
@@ -72,12 +67,12 @@ def sample_points(points, num_points=1024):
         indices = np.random.choice(num_current, num_points, replace=False)
     return points[indices, :3]
 
-
 def process_all_data(subset_dir, output_dir, target_classes):
     for cls in target_classes:
         os.makedirs(os.path.join(output_dir, cls), exist_ok=True)
 
     label_files = glob.glob(os.path.join(subset_dir, 'label_2', '*.txt'))
+    print(f"Memproses {len(label_files)} file scene...")
 
     for label_path in label_files:
         base_name = os.path.basename(label_path).replace('.txt', '')
@@ -101,7 +96,7 @@ def process_all_data(subset_dir, output_dir, target_classes):
             out_name = f"{base_name}_{idx}.npy"
             out_path = os.path.join(output_dir, obj['type'], out_name)
             np.save(out_path, sampled_points)
-
+    print("Pemrosesan selesai. Data tersimpan di:", output_dir)
 
 if __name__ == '__main__':
     target = ['Car', 'Pedestrian', 'Cyclist']
