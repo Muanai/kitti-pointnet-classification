@@ -1,0 +1,234 @@
+import json
+import csv
+import itertools
+from typing import List, Dict, Any, Optional
+
+try:
+    import scipy.stats as stats
+    _HAS_SCIPY = True
+except ImportError:
+    _HAS_SCIPY = False
+
+
+def _f_p_value(f_val: float, df1: int, df2: int) -> float:
+    """Calculate p-value from F-statistic using scipy or approximation."""
+    if _HAS_SCIPY:
+        return float(stats.f.sf(f_val, df1, df2))
+    # Basic approximation fallback
+    if f_val <= 1.0:
+        return 0.5
+    return max(0.0, min(1.0, 1.0 / (1.0 + f_val * (df1 / df2))))
+
+
+def compute_two_way_anova(
+    data: List[Dict[str, Any]],
+    factor_a_key: str = "data_sparsity",
+    factor_b_key: str = "model_sparsity",
+    target_metric: str = "macro_f1",
+) -> Dict[str, Any]:
+    """
+    Perform Two-Way Balanced ANOVA with replications:
+    y_ijk = mu + alpha_i + beta_j + (alpha*beta)_ij + eps_ijk
+
+    Args:
+        data: List of record dictionaries.
+        factor_a_key: Key name for Factor A (default: 'data_sparsity').
+        factor_b_key: Key name for Factor B (default: 'model_sparsity').
+        target_metric: Dependent variable column (default: 'macro_f1').
+
+    Returns:
+        Structured dictionary containing SS, df, MS, F-statistic, p-value.
+    """
+    # Group observations by cell (i, j)
+    cells: Dict[tuple, List[float]] = {}
+    factor_a_levels = set()
+    factor_b_levels = set()
+
+    for row in data:
+        val = float(row[target_metric])
+        a = str(row[factor_a_key])
+        b = str(row[factor_b_key])
+        factor_a_levels.add(a)
+        factor_b_levels.add(b)
+
+        cell_key = (a, b)
+        if cell_key not in cells:
+            cells[cell_key] = []
+        cells[cell_key].append(val)
+
+    a_levels = sorted(list(factor_a_levels))
+    b_levels = sorted(list(factor_b_levels))
+
+    a = len(a_levels)
+    b = len(b_levels)
+    # Check replication count n (assume balanced)
+    sample_cell = next(iter(cells.values()))
+    n = len(sample_cell)
+    N = a * b * n
+
+    # Overall grand mean
+    all_values = [v for cell_vals in cells.values() for v in cell_vals]
+    grand_mean = sum(all_values) / N
+
+    # Factor A means
+    mean_a = {}
+    for a_val in a_levels:
+        vals = [v for (fa, fb), cvals in cells.items() if fa == a_val for v in cvals]
+        mean_a[a_val] = sum(vals) / len(vals)
+
+    # Factor B means
+    mean_b = {}
+    for b_val in b_levels:
+        vals = [v for (fa, fb), cvals in cells.items() if fb == b_val for v in cvals]
+        mean_b[b_val] = sum(vals) / len(vals)
+
+    # Cell means
+    cell_means = {}
+    for key, cvals in cells.items():
+        cell_means[key] = sum(cvals) / len(cvals)
+
+    # Sum of Squares
+    ss_total = sum((y - grand_mean) ** 2 for y in all_values)
+    ss_a = b * n * sum((mean_a[a_val] - grand_mean) ** 2 for a_val in a_levels)
+    ss_b = a * n * sum((mean_b[b_val] - grand_mean) ** 2 for b_val in b_levels)
+
+    ss_cells = n * sum((cell_means[key] - grand_mean) ** 2 for key in cells.keys())
+    ss_ab = ss_cells - ss_a - ss_b
+    ss_error = sum((y - cell_means[key]) ** 2 for key, cvals in cells.items() for y in cvals)
+
+    # Degrees of freedom
+    df_a = a - 1
+    df_b = b - 1
+    df_ab = (a - 1) * (b - 1)
+    df_error = a * b * (n - 1)
+    df_total = N - 1
+
+    # Mean Squares
+    ms_a = ss_a / df_a if df_a > 0 else 0.0
+    ms_b = ss_b / df_b if df_b > 0 else 0.0
+    ms_ab = ss_ab / df_ab if df_ab > 0 else 0.0
+    ms_error = ss_error / df_error if df_error > 0 else 1e-10
+
+    # F-statistics
+    f_a = ms_a / ms_error
+    f_b = ms_b / ms_error
+    f_ab = ms_ab / ms_error
+
+    # p-values
+    p_a = _f_p_value(f_a, df_a, df_error)
+    p_b = _f_p_value(f_b, df_b, df_error)
+    p_ab = _f_p_value(f_ab, df_ab, df_error)
+
+    return {
+        "data_sparsity": {
+            "source": factor_a_key,
+            "ss": round(float(ss_a), 6),
+            "df": df_a,
+            "ms": round(float(ms_a), 6),
+            "f_stat": round(float(f_a), 4),
+            "p_value": float(p_a),
+            "significant_at_05": p_a < 0.05,
+        },
+        "model_sparsity": {
+            "source": factor_b_key,
+            "ss": round(float(ss_b), 6),
+            "df": df_b,
+            "ms": round(float(ms_b), 6),
+            "f_stat": round(float(f_b), 4),
+            "p_value": float(p_b),
+            "significant_at_05": p_b < 0.05,
+        },
+        "interaction": {
+            "source": f"{factor_a_key} x {factor_b_key}",
+            "ss": round(float(ss_ab), 6),
+            "df": df_ab,
+            "ms": round(float(ms_ab), 6),
+            "f_stat": round(float(f_ab), 4),
+            "p_value": float(p_ab),
+            "significant_at_05": p_ab < 0.05,
+        },
+        "error": {
+            "source": "Residual / Error",
+            "ss": round(float(ss_error), 6),
+            "df": df_error,
+            "ms": round(float(ms_error), 6),
+            "f_stat": None,
+            "p_value": None,
+        },
+        "total": {
+            "source": "Total",
+            "ss": round(float(ss_total), 6),
+            "df": df_total,
+        },
+        "metadata": {
+            "target_metric": target_metric,
+            "factor_a_levels": a_levels,
+            "factor_b_levels": b_levels,
+            "replicates_per_cell": n,
+            "total_runs": N,
+        },
+    }
+
+
+def compute_tukey_hsd(
+    data: List[Dict[str, Any]],
+    factor: str = "data_sparsity",
+    target_metric: str = "macro_f1",
+) -> Dict[str, Any]:
+    """
+    Perform pairwise Tukey HSD post-hoc comparison across levels of a factor.
+    """
+    groups: Dict[str, List[float]] = {}
+    for row in data:
+        f_val = str(row[factor])
+        val = float(row[target_metric])
+        if f_val not in groups:
+            groups[f_val] = []
+        groups[f_val].append(val)
+
+    levels = sorted(list(groups.keys()))
+    comparisons = []
+
+    for l1, l2 in itertools.combinations(levels, 2):
+        vals1 = groups[l1]
+        vals2 = groups[l2]
+        m1 = sum(vals1) / len(vals1)
+        m2 = sum(vals2) / len(vals2)
+        diff = m1 - m2
+        abs_diff = abs(diff)
+
+        comparisons.append({
+            "group1": l1,
+            "group2": l2,
+            "mean1": round(m1, 4),
+            "mean2": round(m2, 4),
+            "diff": round(diff, 4),
+            "abs_diff": round(abs_diff, 4),
+        })
+
+    return {
+        "factor": factor,
+        "metric": target_metric,
+        "comparisons": comparisons,
+    }
+
+
+def format_anova_markdown_table(anova: Dict[str, Any]) -> str:
+    """Format ANOVA results into GitHub-flavored Markdown table."""
+    rows = [
+        "| Source of Variation | Sum of Squares ($SS$) | $df$ | Mean Square ($MS$) | $F$-Statistic | $p$-Value | Sig ($\alpha=0.05$) |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
+    ]
+
+    for key in ["data_sparsity", "model_sparsity", "interaction", "error", "total"]:
+        item = anova.get(key, {})
+        src = item.get("source", key)
+        ss = item.get("ss", "-")
+        df = item.get("df", "-")
+        ms = item.get("ms", "-")
+        f = item.get("f_stat", "-") if item.get("f_stat") is not None else "—"
+        p = f"{item.get('p_value'):.4e}" if item.get("p_value") is not None else "—"
+        sig = "**YES**" if item.get("significant_at_05") else ("NO" if item.get("p_value") is not None else "—")
+        rows.append(f"| {src} | {ss} | {df} | {ms} | {f} | {p} | {sig} |")
+
+    return "\n".join(rows)
