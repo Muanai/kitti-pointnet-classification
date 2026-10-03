@@ -1,7 +1,6 @@
 data/
 .idea/
-data_subset/
-kitti-pointnet-classification.zip
+.agents/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
