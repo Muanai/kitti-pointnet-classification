@@ -1,0 +1,14 @@
+data:
+  raw_dir: "data/raw/kitti"
+  processed_dir: "data/processed"
+  split_dir: "data/splits"
+  train_split_ratio: 0.8
+  classes:
+    - "Car"
+    - "Pedestrian"
+    - "Cyclist"
+  num_classes: 3
+  num_points: 1024
+  apply_fps: true
+  batch_size: 32
+  num_workers: 4

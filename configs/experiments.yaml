@@ -1,0 +1,31 @@
+experiment_matrix:
+  name: "pointnet_double_sparsity_factorial"
+  project: "pointnet-thesis"
+  output_root: "outputs"
+  checkpoint_root: "checkpoints"
+  
+  factors:
+    data_sparsity:
+      levels:
+        - { id: "d1024", num_points: 1024, sparsity_ratio: 0.0, label: "Baseline 1024 pts" }
+        - { id: "d512", num_points: 512, sparsity_ratio: 0.50, label: "Degraded 512 pts" }
+        - { id: "d256", num_points: 256, sparsity_ratio: 0.75, label: "Degraded 256 pts" }
+        - { id: "d128", num_points: 128, sparsity_ratio: 0.875, label: "Degraded 128 pts" }
+    
+    model_sparsity:
+      levels:
+        - { id: "m100", remaining_ratio: 1.0, prune_ratio: 0.0, label: "Dense (100% weights)" }
+        - { id: "m80", remaining_ratio: 0.8, prune_ratio: 0.2, label: "Pruned (80% remaining)" }
+        - { id: "m50", remaining_ratio: 0.5, prune_ratio: 0.5, label: "Pruned (50% remaining)" }
+        - { id: "m20", remaining_ratio: 0.2, prune_ratio: 0.8, label: "Pruned (20% remaining)" }
+
+  seeds:
+    - 42
+    - 1337
+    - 2026
+
+  wandb:
+    project: "pointnet-thesis"
+    entity: null
+    group: "final-experiment"
+    log_artifacts: true

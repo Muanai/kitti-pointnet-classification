@@ -1,0 +1,12 @@
+pruning:
+  method: "iterative_magnitude_pruning"
+  norm: "L1"
+  scope: "unstructured_global"
+  target_layers:
+    - "Conv1d"
+    - "Linear"
+  exclude_layers:
+    - "BatchNorm1d"
+    - "bias"
+  remaining_ratio: 1.0
+  rewind_to_w0: true

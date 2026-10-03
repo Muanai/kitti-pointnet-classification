@@ -1,0 +1,7 @@
+model:
+  name: "pointnet_minimal"
+  architecture: "PointNetMinimal"
+  input_channels: 3
+  num_classes: 3
+  dropout_rate: 0.3
+  use_tnet: false
