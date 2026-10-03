@@ -1,6 +1,15 @@
 data/
 .idea/
 .agents/
+docs/
+checkpoints/
+outputs/
+wandb/
+.superpowers/
+.env
+*.pt
+*.pth
+.superpowers
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
