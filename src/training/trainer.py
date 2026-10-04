@@ -2,7 +2,7 @@ import os
 import copy
 import numpy as np
 from typing import Dict, Tuple, Optional
-from ..evaluation.metrics import (
+from evaluation.metrics import (
     compute_classification_metrics,
     compute_vru_misclassifications,
     compute_confusion_matrix,

@@ -17,8 +17,8 @@ import argparse
 # Add src to python path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
 
-from pointnet_thesis.experiments.matrix import generate_factorial_runs, parse_run_id
-from pointnet_thesis.experiments.runner import run_single_condition, run_factorial_suite
+from experiments.matrix import generate_factorial_runs, parse_run_id
+from experiments.runner import run_single_condition, run_factorial_suite
 
 
 def main():

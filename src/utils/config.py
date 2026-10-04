@@ -26,7 +26,27 @@ def load_yaml_config(path: str) -> Dict[str, Any]:
             try:
                 return json.loads(content)
             except Exception:
-                return {}
+                pass
+            res = {}
+            curr = None
+            for raw_line in content.splitlines():
+                line = raw_line.rstrip()
+                if not line or line.strip().startswith("#"):
+                    continue
+                if not line.startswith(" ") and ":" in line:
+                    k, v = line.split(":", 1)
+                    k, v = k.strip(), v.strip()
+                    if not v:
+                        curr = k
+                        res[curr] = {}
+                    else:
+                        curr = None
+                        res[k] = int(v) if v.isdigit() else v
+                elif (line.startswith("  ") or line.startswith("\t")) and curr and ":" in line:
+                    k, v = line.split(":", 1)
+                    k, v = k.strip(), v.strip()
+                    res[curr][k] = int(v) if v.isdigit() else v
+            return res
 
 
 def merge_configs(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:

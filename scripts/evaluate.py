@@ -16,7 +16,7 @@ import argparse
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
 
-from pointnet_thesis.evaluation.stats import (
+from evaluation.stats import (
     compute_two_way_anova,
     compute_tukey_hsd,
     format_anova_markdown_table,

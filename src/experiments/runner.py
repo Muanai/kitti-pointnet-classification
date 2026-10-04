@@ -4,19 +4,19 @@ import json
 from typing import Dict, Any, List, Optional
 from datetime import datetime
 
-from ..utils.seed import set_seed
-from ..utils.config import get_experiment_config
-from ..utils.wandb_logger import WandbLogger
+from utils.seed import set_seed
+from utils.config import get_experiment_config
+from utils.wandb_logger import WandbLogger
 from .manifest import ExperimentManifest, append_to_master_results
 from .matrix import generate_factorial_runs
 
 try:
     import torch
     import torch.nn as nn
-    from ..models.pointnet import PointNetMinimal
-    from ..models.pruning import apply_global_magnitude_pruning, rewind_weights
-    from ..data.dataset import get_dataloader
-    from ..training.trainer import PointNetTrainer, evaluate_model
+    from models.pointnet import PointNetMinimal
+    from models.pruning import apply_global_magnitude_pruning, rewind_weights
+    from data.dataset import get_dataloader
+    from training.trainer import PointNetTrainer, evaluate_model
     _HAS_TORCH = True
 except ImportError:
     _HAS_TORCH = False
