@@ -1,6 +1,6 @@
 import os
 import tempfile
-from pointnet_thesis.utils.config import load_yaml_config, merge_configs, get_experiment_config
+from utils.config import load_yaml_config, merge_configs, get_experiment_config
 
 
 def test_load_and_merge_configs():

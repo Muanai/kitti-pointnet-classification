@@ -1,5 +1,5 @@
 import numpy as np
-from pointnet_thesis.data.fps import farthest_point_sample, farthest_point_sample_torch
+from data.fps import farthest_point_sample, farthest_point_sample_torch
 
 
 def test_fps_numpy_basic_properties():

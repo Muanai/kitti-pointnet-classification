@@ -1,4 +1,4 @@
-from pointnet_thesis.experiments.matrix import (
+from experiments.matrix import (
     generate_factorial_runs,
     format_run_id,
     parse_run_id,

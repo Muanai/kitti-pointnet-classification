@@ -1,7 +1,7 @@
 import os
 import json
 import tempfile
-from pointnet_thesis.experiments.manifest import ExperimentManifest, append_to_master_results
+from experiments.manifest import ExperimentManifest, append_to_master_results
 
 
 def test_manifest_lifecycle():

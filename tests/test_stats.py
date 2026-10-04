@@ -1,5 +1,5 @@
 import numpy as np
-from pointnet_thesis.evaluation.stats import compute_two_way_anova, compute_tukey_hsd
+from evaluation.stats import compute_two_way_anova, compute_tukey_hsd
 
 
 def test_two_way_anova_degrees_of_freedom_and_keys():

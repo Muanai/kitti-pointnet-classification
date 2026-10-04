@@ -1,7 +1,7 @@
 import os
 import tempfile
 import numpy as np
-from pointnet_thesis.data.split import create_stratified_split, load_split
+from data.split import create_stratified_split, load_split
 
 
 def test_create_stratified_split():

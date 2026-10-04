@@ -1,6 +1,6 @@
 import os
 import tempfile
-from pointnet_thesis.experiments.runner import run_single_condition, run_factorial_suite
+from experiments.runner import run_single_condition, run_factorial_suite
 
 
 def test_runner_dry_run_execution():

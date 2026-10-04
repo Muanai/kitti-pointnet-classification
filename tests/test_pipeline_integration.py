@@ -1,6 +1,6 @@
-from pointnet_thesis.models.pointnet import PointNetMinimal
-from pointnet_thesis.models.pruning import apply_global_magnitude_pruning, rewind_weights
-from pointnet_thesis.training.trainer import train_one_epoch, evaluate_model
+from models.pointnet import PointNetMinimal
+from models.pruning import apply_global_magnitude_pruning, rewind_weights
+from training.trainer import train_one_epoch, evaluate_model
 
 
 def test_trainer_functions_defined():

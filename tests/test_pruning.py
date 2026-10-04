@@ -1,10 +1,10 @@
-from pointnet_thesis.models.pruning import (
+from models.pruning import (
     get_prunable_parameters,
     apply_global_magnitude_pruning,
     rewind_weights,
     compute_active_parameter_ratio,
 )
-from pointnet_thesis.models.pointnet import PointNetMinimal
+from models.pointnet import PointNetMinimal
 
 
 def test_pruning_functions_defined():

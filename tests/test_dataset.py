@@ -1,7 +1,7 @@
 import os
 import tempfile
 import numpy as np
-from pointnet_thesis.data.dataset import KittiPointDataset
+from data.dataset import KittiPointDataset
 
 
 def test_kitti_point_dataset_basic_loading():

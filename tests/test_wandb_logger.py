@@ -1,4 +1,4 @@
-from pointnet_thesis.utils.wandb_logger import WandbLogger
+from utils.wandb_logger import WandbLogger
 
 
 def test_wandb_logger_disabled_mode():

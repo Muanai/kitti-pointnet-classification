@@ -1,6 +1,6 @@
 import numpy as np
 import random
-from pointnet_thesis.utils.seed import set_seed
+from utils.seed import set_seed
 
 
 def test_set_seed_python_random_determinism():

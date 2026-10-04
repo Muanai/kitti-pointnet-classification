@@ -1,4 +1,4 @@
-from pointnet_thesis.models.pointnet import PointNetMinimal
+from models.pointnet import PointNetMinimal
 
 
 def test_pointnet_module_definition():
