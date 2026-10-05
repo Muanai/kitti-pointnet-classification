@@ -1,5 +1,5 @@
 data:
-  raw_dir: "data/raw/kitti"
+  raw_dir: "data"
   processed_dir: "data/processed"
   split_dir: "data/splits"
   train_split_ratio: 0.8
