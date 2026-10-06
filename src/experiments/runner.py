@@ -124,6 +124,7 @@ def run_single_condition(
             num_points=num_points,
             batch_size=data_cfg.get("batch_size", 32),
             shuffle=True,
+            num_workers=data_cfg.get("num_workers", 2),
         )
         test_loader = get_dataloader(
             split_file=test_split,
@@ -131,6 +132,7 @@ def run_single_condition(
             num_points=num_points,
             batch_size=data_cfg.get("batch_size", 32),
             shuffle=False,
+            num_workers=data_cfg.get("num_workers", 2),
         )
 
         model = PointNetMinimal(num_classes=3).to(device)
@@ -142,6 +144,7 @@ def run_single_condition(
             train_loader=train_loader,
             val_loader=test_loader,
             device=device,
+            target_num_points=num_points,
             learning_rate=config.get("training", {}).get("learning_rate", 0.001),
             checkpoint_dir=checkpoint_dir,
         )
@@ -165,6 +168,7 @@ def run_single_condition(
                 train_loader=train_loader,
                 val_loader=test_loader,
                 device=device,
+                target_num_points=num_points,
                 learning_rate=config.get("training", {}).get("learning_rate", 0.001),
                 checkpoint_dir=checkpoint_dir,
             )
@@ -174,7 +178,7 @@ def run_single_condition(
             )
 
         # Final evaluation on test set
-        metrics = evaluate_model(model, test_loader, device)
+        metrics = evaluate_model(model, test_loader, device, target_num_points=num_points)
         cm = None
 
     duration_sec = round(time.time() - start_time, 2)

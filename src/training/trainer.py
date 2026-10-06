@@ -8,6 +8,8 @@ from evaluation.metrics import (
     compute_confusion_matrix,
 )
 
+from data.fps import farthest_point_sample_torch
+
 try:
     import torch
     import torch.nn as nn
@@ -22,15 +24,19 @@ def train_one_epoch(
     optimizer,
     criterion,
     device,
+    target_num_points: Optional[int] = None,
 ) -> Tuple[float, float]:
     """
-    Train model for one epoch.
+    Train model for one epoch with optional GPU batch FPS downsampling.
 
     Returns:
         Tuple of (mean_loss, macro_f1).
     """
     if not _HAS_TORCH:
         raise ImportError("PyTorch is required for train_one_epoch.")
+
+    if target_num_points is None:
+        target_num_points = getattr(getattr(dataloader, "dataset", None), "num_points", None)
 
     model.train()
     total_loss = 0.0
@@ -40,6 +46,12 @@ def train_one_epoch(
     for points, labels in dataloader:
         points = points.to(device)
         labels = labels.to(device)
+
+        # Batch FPS on GPU if target_num_points < current points
+        if target_num_points is not None and points.size(-1) > target_num_points:
+            pts_t = points.transpose(1, 2).contiguous()
+            pts_sampled = farthest_point_sample_torch(pts_t, target_num_points)
+            points = pts_sampled.transpose(1, 2).contiguous()
 
         optimizer.zero_grad()
         outputs = model(points)
@@ -65,9 +77,10 @@ def evaluate_model(
     dataloader,
     device,
     criterion=None,
+    target_num_points: Optional[int] = None,
 ) -> Dict[str, float]:
     """
-    Evaluate model on a dataloader (validation or test set).
+    Evaluate model on a dataloader (validation or test set) with optional GPU batch FPS.
 
     Returns:
         Dictionary containing loss, accuracy, macro F1, per-class recall,
@@ -75,6 +88,9 @@ def evaluate_model(
     """
     if not _HAS_TORCH:
         raise ImportError("PyTorch is required for evaluate_model.")
+
+    if target_num_points is None:
+        target_num_points = getattr(getattr(dataloader, "dataset", None), "num_points", None)
 
     model.eval()
     total_loss = 0.0
@@ -85,6 +101,11 @@ def evaluate_model(
         for points, labels in dataloader:
             points = points.to(device)
             labels = labels.to(device)
+
+            if target_num_points is not None and points.size(-1) > target_num_points:
+                pts_t = points.transpose(1, 2).contiguous()
+                pts_sampled = farthest_point_sample_torch(pts_t, target_num_points)
+                points = pts_sampled.transpose(1, 2).contiguous()
 
             outputs = model(points)
             if criterion is not None:
@@ -122,6 +143,7 @@ class PointNetTrainer:
         train_loader,
         val_loader,
         device,
+        target_num_points: Optional[int] = None,
         learning_rate: float = 0.001,
         lr_decay_factor: float = 0.7,
         lr_decay_step: int = 20,
@@ -135,6 +157,9 @@ class PointNetTrainer:
         self.val_loader = val_loader
         self.device = device
         self.checkpoint_dir = checkpoint_dir
+        self.target_num_points = target_num_points
+        if self.target_num_points is None:
+            self.target_num_points = getattr(getattr(train_loader, "dataset", None), "num_points", None)
 
         self.criterion = nn.NLLLoss()
         self.optimizer = torch.optim.Adam(self.model.parameters(), lr=learning_rate, betas=(0.9, 0.999))
@@ -171,10 +196,19 @@ class PointNetTrainer:
 
         for epoch in range(num_epochs):
             train_loss, train_f1 = train_one_epoch(
-                self.model, self.train_loader, self.optimizer, self.criterion, self.device
+                self.model,
+                self.train_loader,
+                self.optimizer,
+                self.criterion,
+                self.device,
+                target_num_points=self.target_num_points,
             )
             val_metrics = evaluate_model(
-                self.model, self.val_loader, self.device, criterion=self.criterion
+                self.model,
+                self.val_loader,
+                self.device,
+                criterion=self.criterion,
+                target_num_points=self.target_num_points,
             )
             self.scheduler.step()
 

@@ -85,9 +85,12 @@ def get_dataloader(
     batch_size: int = 32,
     shuffle: bool = True,
     num_workers: int = 0,
+    apply_fps_on_cpu: bool = False,
 ):
     """
     Factory function returning a PyTorch DataLoader for KittiPointDataset.
+    By default, apply_fps_on_cpu is False to defer FPS sampling to GPU (batch FPS),
+    eliminating CPU bottleneck during training.
     """
     if not _HAS_TORCH:
         raise ImportError("PyTorch is required to instantiate a DataLoader.")
@@ -96,7 +99,7 @@ def get_dataloader(
         split_file=split_file,
         data_dir=data_dir,
         num_points=num_points,
-        apply_fps=True,
+        apply_fps=apply_fps_on_cpu,
     )
 
     return DataLoader(

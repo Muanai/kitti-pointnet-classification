@@ -81,9 +81,8 @@ def farthest_point_sample_torch(points, num_points: int):
         centroids[:, i] = farthest
         centroid = points[batch_indices, farthest, :].view(B, 1, 3)
         dist = torch.sum((points - centroid) ** 2, dim=-1)
-        mask = dist < distance
-        distance[mask] = dist[mask]
-        farthest = torch.max(distance, -1)[1]
+        distance = torch.min(distance, dist)
+        farthest = torch.argmax(distance, dim=-1)
 
     # Gather sampled points
     batch_idx = batch_indices.unsqueeze(-1).expand(B, num_points)
