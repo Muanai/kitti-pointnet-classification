@@ -15,7 +15,7 @@ try:
     import torch.nn as nn
     from models.pointnet import PointNetMinimal
     from models.pruning import apply_global_magnitude_pruning, rewind_weights
-    from data.dataset import get_dataloader
+    from data.dataset import get_dataloader, build_gpu_cached_loader
     from training.trainer import PointNetTrainer, evaluate_model
     _HAS_TORCH = True
 except ImportError:
@@ -134,6 +134,17 @@ def run_single_condition(
             shuffle=False,
             num_workers=data_cfg.get("num_workers", 2),
         )
+
+        # FPS is deterministic: compute it once per run on GPU instead of every batch/epoch.
+        if num_points < 1024:
+            batch_size = data_cfg.get("batch_size", 32)
+            print(f"[Runner] Precomputing GPU FPS (1024 -> {num_points}) once for train/test sets...")
+            train_loader = build_gpu_cached_loader(
+                train_loader, num_points, device, batch_size=batch_size, shuffle=True
+            )
+            test_loader = build_gpu_cached_loader(
+                test_loader, num_points, device, batch_size=batch_size, shuffle=False
+            )
 
         model = PointNetMinimal(num_classes=3).to(device)
 

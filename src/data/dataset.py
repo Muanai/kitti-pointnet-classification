@@ -2,7 +2,8 @@ import os
 import numpy as np
 from typing import List, Tuple, Optional
 from .split import load_split
-from .fps import farthest_point_sample
+from types import SimpleNamespace
+from .fps import farthest_point_sample, farthest_point_sample_torch
 
 try:
     import torch
@@ -109,3 +110,70 @@ def get_dataloader(
         num_workers=num_workers,
         pin_memory=torch.cuda.is_available(),
     )
+
+
+class GPUCachedLoader:
+    """
+    Minimal DataLoader-like iterator over pre-downsampled tensors held on the GPU.
+    Yields (points[B, 3, N], labels[B]) batches. Exposes `.dataset.num_points`
+    so the trainer sees points are already at target size and skips FPS.
+    """
+
+    def __init__(self, points, labels, batch_size: int, shuffle: bool, num_points: int):
+        self.points = points
+        self.labels = labels
+        self.batch_size = batch_size
+        self.shuffle = shuffle
+        self.dataset = SimpleNamespace(num_points=num_points, size=int(labels.shape[0]))
+
+    def __len__(self) -> int:
+        return (self.labels.shape[0] + self.batch_size - 1) // self.batch_size
+
+    def __iter__(self):
+        total = self.labels.shape[0]
+        device = self.labels.device
+        if self.shuffle:
+            order = torch.randperm(total, device=device)
+        else:
+            order = torch.arange(total, device=device)
+        for start in range(0, total, self.batch_size):
+            idx = order[start:start + self.batch_size]
+            yield self.points[idx], self.labels[idx]
+
+
+def build_gpu_cached_loader(
+    loader,
+    target_num_points: int,
+    device,
+    batch_size: int = 32,
+    shuffle: bool = False,
+    fps_chunk_size: int = 1024,
+) -> GPUCachedLoader:
+    """
+    Read every sample from `loader` once, downsample to `target_num_points` with
+    batched GPU FPS in large chunks, and return a GPUCachedLoader.
+
+    FPS here is deterministic (start index 0, no randomness), so the cached
+    result equals what per-epoch FPS would produce. It is computed once per run
+    instead of once per batch per epoch.
+    """
+    if not _HAS_TORCH:
+        raise ImportError("PyTorch is required for build_gpu_cached_loader.")
+
+    pts_list, lbl_list = [], []
+    for pts, lbl in loader:
+        pts_list.append(pts)
+        lbl_list.append(lbl)
+    raw = torch.cat(pts_list).to(device)      # (M, 3, N_raw)
+    labels = torch.cat(lbl_list).to(device)   # (M,)
+
+    sampled_chunks = []
+    with torch.no_grad():
+        for start in range(0, raw.size(0), fps_chunk_size):
+            chunk = raw[start:start + fps_chunk_size].transpose(1, 2).contiguous()
+            sampled = farthest_point_sample_torch(chunk, target_num_points)
+            sampled_chunks.append(sampled.transpose(1, 2).contiguous())
+    points = torch.cat(sampled_chunks)
+    del raw
+
+    return GPUCachedLoader(points, labels, batch_size, shuffle, target_num_points)
