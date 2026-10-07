@@ -189,7 +189,14 @@ def run_single_condition(
             )
 
         # Final evaluation on test set
-        metrics = evaluate_model(model, test_loader, device, target_num_points=num_points)
+        active_trainer = pruned_trainer if remaining_ratio < 1.0 else trainer
+        metrics = evaluate_model(
+            model,
+            test_loader,
+            device,
+            criterion=active_trainer.criterion,
+            target_num_points=num_points,
+        )
         cm = None
 
     duration_sec = round(time.time() - start_time, 2)

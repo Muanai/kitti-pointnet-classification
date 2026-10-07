@@ -89,6 +89,9 @@ def evaluate_model(
     if not _HAS_TORCH:
         raise ImportError("PyTorch is required for evaluate_model.")
 
+    if criterion is None:
+        criterion = nn.NLLLoss()
+
     if target_num_points is None:
         target_num_points = getattr(getattr(dataloader, "dataset", None), "num_points", None)
 

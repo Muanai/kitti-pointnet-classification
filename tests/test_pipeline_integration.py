@@ -35,10 +35,17 @@ def test_full_micro_lifecycle_if_torch_available():
         apply_global_magnitude_pruning(model, prune_ratio=0.2)
         rewind_weights(model, w0)
 
-        # 3. Evaluate pruned model
+        # 3. Evaluate pruned model with explicit criterion
         metrics = evaluate_model(model, loader, device, criterion=criterion)
+        assert "loss" in metrics
+        assert metrics["loss"] > 0
         assert "macro_f1" in metrics
         assert "r_ped_to_cyc" in metrics
         assert "r_cyc_to_ped" in metrics
+
+        # 4. Evaluate with criterion=None (should default to NLLLoss and still return valid loss)
+        metrics_default = evaluate_model(model, loader, device, criterion=None)
+        assert "loss" in metrics_default
+        assert metrics_default["loss"] > 0
     except ImportError:
         pass
