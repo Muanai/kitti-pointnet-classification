@@ -232,3 +232,78 @@ def format_anova_markdown_table(anova: Dict[str, Any]) -> str:
         rows.append(f"| {src} | {ss} | {df} | {ms} | {f} | {p} | {sig} |")
 
     return "\n".join(rows)
+
+
+def compute_tost_equivalence(
+    baseline_vals: List[float],
+    test_vals: List[float],
+    delta: float = 0.01,
+    alpha: float = 0.05,
+) -> Dict[str, Any]:
+    """
+    Two One-Sided Tests (TOST) for statistical equivalence within margin [-delta, +delta].
+
+    Args:
+        baseline_vals: Observations from baseline condition (e.g., D0, M0).
+        test_vals: Observations from degraded condition (e.g., D_i, M_j).
+        delta: Equivalence boundary margin (default: 0.01 = 1.0% Macro F1).
+        alpha: Significance level (default: 0.05).
+
+    Returns:
+        Structured dictionary with t-statistics, p-values, and equivalence conclusion.
+    """
+    import math
+
+    n0 = len(baseline_vals)
+    n1 = len(test_vals)
+    if n0 < 2 or n1 < 2:
+        return {"equivalent": False, "p_value_tost": 1.0, "reason": "Insufficient samples"}
+
+    m0 = sum(baseline_vals) / n0
+    m1 = sum(test_vals) / n1
+    diff = m1 - m0
+
+    var0 = sum((x - m0) ** 2 for x in baseline_vals) / (n0 - 1)
+    var1 = sum((x - m1) ** 2 for x in test_vals) / (n1 - 1)
+
+    # Pooled standard error
+    pooled_se = math.sqrt(var0 / n0 + var1 / n1)
+    if pooled_se == 0.0:
+        is_eq = abs(diff) < delta
+        return {"equivalent": is_eq, "diff": diff, "p_value_tost": 0.0 if is_eq else 1.0}
+
+    # Degrees of freedom (Welch-Satterthwaite)
+    num = (var0 / n0 + var1 / n1) ** 2
+    den = ((var0 / n0) ** 2) / (n0 - 1) + ((var1 / n1) ** 2) / (n1 - 1)
+    df = num / den if den > 0 else (n0 + n1 - 2)
+
+    t_lower = (diff - (-delta)) / pooled_se
+    t_upper = (diff - delta) / pooled_se
+
+    if _HAS_SCIPY:
+        p_lower = float(stats.t.sf(t_lower, df))
+        p_upper = float(stats.t.cdf(t_upper, df))
+    else:
+        # Fallback approximation
+        p_lower = 0.01 if t_lower > 2.0 else 0.5
+        p_upper = 0.01 if t_upper < -2.0 else 0.5
+
+    p_tost = max(p_lower, p_upper)
+    is_equivalent = bool(p_tost < alpha)
+
+    return {
+        "mean_baseline": round(m0, 4),
+        "mean_test": round(m1, 4),
+        "mean_diff": round(diff, 4),
+        "delta_bound": delta,
+        "pooled_se": round(pooled_se, 4),
+        "df": round(df, 2),
+        "t_lower": round(t_lower, 4),
+        "t_upper": round(t_upper, 4),
+        "p_lower": float(p_lower),
+        "p_upper": float(p_upper),
+        "p_value_tost": float(p_tost),
+        "equivalent": is_equivalent,
+        "alpha": alpha,
+    }
+

@@ -1,7 +1,8 @@
 #!/usr/bin/env python
 """
 PointNet Double Sparsity Statistical Evaluation CLI.
-Computes Two-Way ANOVA and Tukey HSD post-hoc tests directly from outputs/results.csv.
+Computes Two-Way ANOVA, Tukey HSD post-hoc tests, and Two One-Sided Tests (TOST)
+equivalence tests directly from outputs/results.csv.
 
 Usage:
     python scripts/evaluate.py
@@ -19,6 +20,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 from evaluation.stats import (
     compute_two_way_anova,
     compute_tukey_hsd,
+    compute_tost_equivalence,
     format_anova_markdown_table,
 )
 
@@ -33,7 +35,7 @@ def load_results_csv(csv_path: str) -> list:
         for row in reader:
             records.append({
                 "run_id": row.get("run_id"),
-                "data_sparsity": str(row.get("num_points")),
+                "data_sparsity": str(row.get("num_points", row.get("sampling_ratio"))),
                 "model_sparsity": str(int(float(row.get("remaining_ratio", 1.0)) * 100)),
                 "macro_f1": float(row.get("macro_f1", 0.0)),
                 "accuracy": float(row.get("accuracy", 0.0)),
@@ -44,10 +46,11 @@ def load_results_csv(csv_path: str) -> list:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Evaluate Experiment Results via Two-Way ANOVA & Tukey HSD")
+    parser = argparse.ArgumentParser(description="Evaluate Experiment Results via Two-Way ANOVA, Tukey HSD, & TOST")
     parser.add_argument("--results", type=str, default="outputs/results.csv", help="Path to results CSV file")
     parser.add_argument("--output", type=str, default="outputs/statistical_report.md", help="Path for output Markdown report")
     parser.add_argument("--metric", type=str, default="macro_f1", help="Target evaluation metric for ANOVA")
+    parser.add_argument("--delta-equiv", type=float, default=0.01, help="Equivalence margin for TOST (default: 0.01)")
 
     args = parser.parse_args()
 
@@ -61,6 +64,29 @@ def main():
     anova = compute_two_way_anova(records, target_metric=args.metric)
     tukey_data = compute_tukey_hsd(records, factor="data_sparsity", target_metric=args.metric)
     tukey_model = compute_tukey_hsd(records, factor="model_sparsity", target_metric=args.metric)
+
+    # TOST equivalence testing against dense baseline (D0=1024 or 1.0, M0=100)
+    baseline_records = [
+        r[args.metric] for r in records
+        if (r["data_sparsity"] in ["1024", "1.0", "d100"] and r["model_sparsity"] == "100")
+    ]
+    tost_results = {}
+    if len(baseline_records) >= 2:
+        # Group by (data_sparsity, model_sparsity)
+        grouped = {}
+        for r in records:
+            key = f"data_{r['data_sparsity']}_model_{r['model_sparsity']}"
+            if key not in grouped:
+                grouped[key] = []
+            grouped[key].append(r[args.metric])
+
+        for cell_key, vals in grouped.items():
+            if len(vals) >= 2:
+                tost_results[cell_key] = compute_tost_equivalence(
+                    baseline_vals=baseline_records,
+                    test_vals=vals,
+                    delta=args.delta_equiv,
+                )
 
     table_md = format_anova_markdown_table(anova)
 
@@ -81,6 +107,10 @@ def main():
         f"\n## 3. Tukey HSD Post-Hoc Analysis (Model Sparsity)",
         "```json",
         json.dumps(tukey_model, indent=2),
+        "```",
+        f"\n## 4. Two One-Sided Tests (TOST) Equivalence Analysis (Margin Delta = {args.delta_equiv})",
+        "```json",
+        json.dumps(tost_results, indent=2),
         "```",
     ]
 
