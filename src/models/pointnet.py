@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional, Any
 
 try:
     import torch
@@ -59,11 +59,13 @@ class PointNetMinimal(_MODULE_BASE):
                 nn.init.constant_(m.weight, 1.0)
                 nn.init.constant_(m.bias, 0.0)
 
-    def forward(self, x):
+    def forward(self, x, mask: Optional[Any] = None):
         """
         Forward pass.
         Args:
-            x: Input tensor of shape (B, 3, N) where N in {1024, 512, 256, 128}.
+            x: Input tensor of shape (B, 3, N) where N is variable point count.
+            mask: Optional boolean tensor of shape (B, N) where True is a physical
+                  point and False is zero padding.
         Returns:
             Log-probabilities of shape (B, num_classes).
         """
@@ -75,9 +77,12 @@ class PointNetMinimal(_MODULE_BASE):
         # 1. Point-wise feature extraction
         x = F.relu(self.bn1(self.conv1(x)))
         x = F.relu(self.bn2(self.conv2(x)))
-        x = F.relu(self.bn3(self.conv3(x)))
+        x = F.relu(self.bn3(self.conv3(x)))  # Shape: (B, 1024, N)
 
-        # 2. Symmetric Global Max Pooling across point dimension N
+        # 2. Symmetric Global Max Pooling with boolean masking
+        if mask is not None:
+            x = x.masked_fill(~mask.unsqueeze(1), -1e9)
+
         x = torch.max(x, dim=2, keepdim=False)[0]  # Shape: (B, 1024)
 
         # 3. Classification MLP
