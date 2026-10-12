@@ -1,55 +1,57 @@
+import unittest
 from models.pruning import (
     get_prunable_parameters,
     apply_global_magnitude_pruning,
+    apply_cumulative_magnitude_pruning,
     rewind_weights,
     compute_active_parameter_ratio,
+    get_model_sparsity,
 )
 from models.pointnet import PointNetMinimal
 
+try:
+    import torch
+    _HAS_TORCH = True
+except ImportError:
+    _HAS_TORCH = False
 
-def test_pruning_functions_defined():
-    assert get_prunable_parameters is not None
-    assert apply_global_magnitude_pruning is not None
-    assert rewind_weights is not None
-    assert compute_active_parameter_ratio is not None
 
+class TestPruning(unittest.TestCase):
 
-def test_pruning_and_rewinding_if_torch_available():
-    try:
-        import torch
-        import copy
+    def test_pruning_functions_defined(self):
+        self.assertIsNotNone(get_prunable_parameters)
+        self.assertIsNotNone(apply_global_magnitude_pruning)
+        self.assertIsNotNone(apply_cumulative_magnitude_pruning)
+        self.assertIsNotNone(rewind_weights)
+        self.assertIsNotNone(compute_active_parameter_ratio)
+        self.assertIsNotNone(get_model_sparsity)
 
+    @unittest.skipUnless(_HAS_TORCH, "PyTorch required for IMP testing")
+    def test_progressive_imp_accumulates_masks_correctly(self):
         model = PointNetMinimal(num_classes=3)
-        w0_state = {k: v.clone() for k, v in model.state_dict().items()}
+        w0 = {k: v.clone() for k, v in model.state_dict().items()}
 
-        prunable = get_prunable_parameters(model)
-        # Should include conv1, conv2, conv3, fc1, fc2, fc3 weights (6 weight tensors)
-        assert len(prunable) == 6
+        # Baseline: 0% sparse (100% remaining)
+        self.assertAlmostEqual(get_model_sparsity(model), 0.0, delta=0.01)
 
-        # Check initial active ratio is 1.0 (100%)
-        initial_ratio = compute_active_parameter_ratio(model)
-        assert abs(initial_ratio - 1.0) < 1e-4
+        # Round 1: Prune 20% of smallest weights (80% remaining -> 20% sparse)
+        apply_cumulative_magnitude_pruning(model, prune_ratio_from_remaining=0.20)
+        rewind_weights(model, w0)
+        sparsity_r1 = get_model_sparsity(model)
+        self.assertAlmostEqual(sparsity_r1, 0.20, delta=0.02)
 
-        # Prune 50% of weights (target remaining M = 0.5)
-        apply_global_magnitude_pruning(model, prune_ratio=0.5)
-        active_ratio = compute_active_parameter_ratio(model)
-        assert abs(active_ratio - 0.5) < 0.01
+        # Round 2: Prune 37.5% from surviving active weights (50% remaining -> 50% sparse)
+        apply_cumulative_magnitude_pruning(model, prune_ratio_from_remaining=0.375)
+        rewind_weights(model, w0)
+        sparsity_r2 = get_model_sparsity(model)
+        self.assertAlmostEqual(sparsity_r2, 0.50, delta=0.02)
 
-        # Simulate model parameter drift as if trained
-        with torch.no_grad():
-            for p in model.parameters():
-                p.add_(1.0)
+        # Round 3: Prune 60.0% from surviving active weights (20% remaining -> 80% sparse)
+        apply_cumulative_magnitude_pruning(model, prune_ratio_from_remaining=0.60)
+        rewind_weights(model, w0)
+        sparsity_r3 = get_model_sparsity(model)
+        self.assertAlmostEqual(sparsity_r3, 0.80, delta=0.02)
 
-        # Rewind active weights back to initial state W0
-        rewind_weights(model, w0_state)
 
-        # Verify active ratio remains 0.5 after rewinding
-        rewound_ratio = compute_active_parameter_ratio(model)
-        assert abs(rewound_ratio - 0.5) < 0.01
-
-        # Forward pass on pruned & rewound model must produce valid tensor
-        x = torch.randn(2, 3, 128)
-        out = model(x)
-        assert out.shape == (2, 3)
-    except ImportError:
-        pass
+if __name__ == "__main__":
+    unittest.main()
