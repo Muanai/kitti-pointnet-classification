@@ -16,7 +16,7 @@ import argparse
 from typing import Dict, List, Tuple, Optional
 import numpy as np
 
-from .split import create_stratified_split
+from .split import create_stratified_split, create_scene_grouped_split
 
 
 def resolve_kitti_paths(
@@ -195,15 +195,17 @@ def process_dataset(
     output_dir: str = "data/processed",
     split_dir: str = "data/splits",
     target_classes: Optional[List[str]] = None,
-    min_points: int = 5,
-    num_points: int = 1024,
-    train_ratio: float = 0.8,
+    min_points: int = 16,
+    num_points: Optional[int] = None,
+    train_count: int = 3712,
+    val_count: int = 769,
     seed: int = 42,
     limit: Optional[int] = None,
 ) -> Dict[str, int]:
     """
     Process raw KITTI dataset scenes, extract object point clouds,
-    save them to output_dir, and generate stratified split manifests.
+    save them to output_dir with raw physical shape (N_raw, 3),
+    and generate canonical scene-level split manifests (train/val/test).
     """
     if target_classes is None:
         target_classes = ["Car", "Pedestrian", "Cyclist"]
@@ -255,11 +257,15 @@ def process_dataset(
                 skipped_sparse += 1
                 continue
 
-            sampled = sample_points(obj_points, num_points=num_points)
+            # Save raw point coordinates without artificial duplication
+            if num_points is not None:
+                saved_points = sample_points(obj_points, num_points=num_points)
+            else:
+                saved_points = obj_points[:, :3].astype(np.float32)
 
             out_filename = f"{base_name}_{obj_idx}.npy"
             out_filepath = os.path.join(output_dir, cls_name, out_filename)
-            np.save(out_filepath, sampled)
+            np.save(out_filepath, saved_points)
             class_counts[cls_name] += 1
 
         if (idx_scene + 1) % 500 == 0 or (idx_scene + 1) == len(label_files):
@@ -271,20 +277,22 @@ def process_dataset(
     print(f"  - Skipped sparse objects (< {min_points} pts): {skipped_sparse}")
     print(f"  - Output directory: {output_dir}")
 
-    # 3. Create stratified train/test split
+    # 3. Create canonical scene-grouped train/val/test split
     total_extracted = sum(class_counts.values())
     if total_extracted > 0:
-        print(f"\n[PrepareDataset] Creating stratified {int(train_ratio*100)}:{int((1-train_ratio)*100)} split in '{split_dir}'...")
-        train_records, test_records = create_stratified_split(
+        print(f"\n[PrepareDataset] Creating canonical scene-grouped split in '{split_dir}'...")
+        train_records, val_records, test_records = create_scene_grouped_split(
             data_dir=output_dir,
             output_dir=split_dir,
-            train_ratio=train_ratio,
+            train_count=train_count,
+            val_count=val_count,
             seed=seed,
             classes=target_classes,
         )
-        print(f"  - Training samples: {len(train_records)}")
-        print(f"  - Testing samples:  {len(test_records)}")
-        print(f"  - Splits saved: {os.path.join(split_dir, 'train.txt')} & {os.path.join(split_dir, 'test.txt')}")
+        print(f"  - Training samples:   {len(train_records)}")
+        print(f"  - Validation samples: {len(val_records)}")
+        print(f"  - Testing samples:    {len(test_records)}")
+        print(f"  - Splits saved in '{split_dir}': train.txt, val.txt, test.txt")
     else:
         print("[PrepareDataset WARNING] No objects were extracted. Split manifest not created.")
 
@@ -298,10 +306,11 @@ def main():
     parser.add_argument("--velo-dir", type=str, default=None, help="Explicit velodyne directory (optional)")
     parser.add_argument("--calib-dir", type=str, default=None, help="Explicit calib directory (optional)")
     parser.add_argument("--output-dir", type=str, default="data/processed", help="Output directory for .npy object point clouds")
-    parser.add_argument("--split-dir", type=str, default="data/splits", help="Output directory for train.txt / test.txt")
-    parser.add_argument("--min-points", type=int, default=5, help="Minimum points threshold to keep object bounding box")
-    parser.add_argument("--num-points", type=int, default=1024, help="Target point cloud resolution N (default: 1024)")
-    parser.add_argument("--split-ratio", type=float, default=0.8, help="Stratified train split ratio (default: 0.8)")
+    parser.add_argument("--split-dir", type=str, default="data/splits", help="Output directory for train.txt / val.txt / test.txt")
+    parser.add_argument("--min-points", type=int, default=16, help="Minimum points threshold to keep object bounding box (default: 16)")
+    parser.add_argument("--num-points", type=int, default=None, help="Fixed point cloud resolution N if resampling desired (default: None, raw shape)")
+    parser.add_argument("--train-count", type=int, default=3712, help="Number of train scenes (default: 3712)")
+    parser.add_argument("--val-count", type=int, default=769, help="Number of val scenes (default: 769)")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for reproducible split")
     parser.add_argument("--limit", type=int, default=None, help="Limit number of scenes to process (for debugging/smoke test)")
 
@@ -316,7 +325,9 @@ def main():
         split_dir=args.split_dir,
         min_points=args.min_points,
         num_points=args.num_points,
-        train_ratio=args.split_ratio,
+        train_count=args.train_count,
+        val_count=args.val_count,
         seed=args.seed,
         limit=args.limit,
     )
+
