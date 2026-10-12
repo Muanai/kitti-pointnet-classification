@@ -43,7 +43,14 @@ def train_one_epoch(
     all_preds = []
     all_labels = []
 
-    for points, labels in dataloader:
+    for batch_item in dataloader:
+        if len(batch_item) == 3:
+            points, labels, mask = batch_item
+            mask = mask.to(device)
+        else:
+            points, labels = batch_item
+            mask = None
+
         points = points.to(device)
         labels = labels.to(device)
 
@@ -52,9 +59,10 @@ def train_one_epoch(
             pts_t = points.transpose(1, 2).contiguous()
             pts_sampled = farthest_point_sample_torch(pts_t, target_num_points)
             points = pts_sampled.transpose(1, 2).contiguous()
+            mask = None
 
         optimizer.zero_grad()
-        outputs = model(points)
+        outputs = model(points, mask=mask)
         loss = criterion(outputs, labels)
         loss.backward()
         optimizer.step()
@@ -101,7 +109,14 @@ def evaluate_model(
     all_labels = []
 
     with torch.no_grad():
-        for points, labels in dataloader:
+        for batch_item in dataloader:
+            if len(batch_item) == 3:
+                points, labels, mask = batch_item
+                mask = mask.to(device)
+            else:
+                points, labels = batch_item
+                mask = None
+
             points = points.to(device)
             labels = labels.to(device)
 
@@ -109,8 +124,9 @@ def evaluate_model(
                 pts_t = points.transpose(1, 2).contiguous()
                 pts_sampled = farthest_point_sample_torch(pts_t, target_num_points)
                 points = pts_sampled.transpose(1, 2).contiguous()
+                mask = None
 
-            outputs = model(points)
+            outputs = model(points, mask=mask)
             if criterion is not None:
                 loss = criterion(outputs, labels)
                 total_loss += loss.item() * points.size(0)
