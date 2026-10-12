@@ -1,11 +1,20 @@
 import re
 from typing import List, Dict, Any
 
+# Information-based LiDAR data sparsity levels
 DATA_SPARSITY_LEVELS = [
-    {"id": "d1024", "num_points": 1024, "sparsity_ratio": 0.0, "label": "Baseline 1024 pts"},
-    {"id": "d512", "num_points": 512, "sparsity_ratio": 0.50, "label": "Degraded 512 pts"},
-    {"id": "d256", "num_points": 256, "sparsity_ratio": 0.75, "label": "Degraded 256 pts"},
-    {"id": "d128", "num_points": 128, "sparsity_ratio": 0.875, "label": "Degraded 128 pts"},
+    {"id": "d100", "sampling_ratio": 1.0, "sparsity_ratio": 0.0, "num_points": 1024, "label": "D0: 100% points (Dense)"},
+    {"id": "d50", "sampling_ratio": 0.5, "sparsity_ratio": 0.50, "num_points": 512, "label": "D1: 50% points"},
+    {"id": "d25", "sampling_ratio": 0.25, "sparsity_ratio": 0.75, "num_points": 256, "label": "D2: 25% points"},
+    {"id": "d12", "sampling_ratio": 0.125, "sparsity_ratio": 0.875, "num_points": 128, "label": "D3: 12.5% points"},
+]
+
+# True progressive Iterative Magnitude Pruning rounds
+IMP_ROUNDS = [
+    {"round_idx": 0, "id": "m100", "remaining_ratio": 1.0, "prune_from_remaining": 0.0, "label": "Round 0: Dense (100% active)"},
+    {"round_idx": 1, "id": "m80", "remaining_ratio": 0.8, "prune_from_remaining": 0.20, "label": "Round 1: 80% active (prune 20.0%)"},
+    {"round_idx": 2, "id": "m50", "remaining_ratio": 0.5, "prune_from_remaining": 0.375, "label": "Round 2: 50% active (prune 37.5%)"},
+    {"round_idx": 3, "id": "m20", "remaining_ratio": 0.2, "prune_from_remaining": 0.60, "label": "Round 3: 20% active (prune 60.0%)"},
 ]
 
 MODEL_SPARSITY_LEVELS = [
@@ -48,6 +57,45 @@ def parse_run_id(run_id: str) -> Dict[str, Any]:
     }
 
 
+def generate_imp_trajectories() -> List[Dict[str, Any]]:
+    """
+    Generate the 12 progressive IMP trajectories (4 Data Sparsity levels x 3 Seeds).
+    Each trajectory contains 4 sequential rounds (Round 0 to Round 3), totaling 48 cycles.
+    """
+    trajectories = []
+    traj_idx = 1
+
+    for data_item in DATA_SPARSITY_LEVELS:
+        for seed in EXPERIMENT_SEEDS:
+            traj_id = f"traj_{data_item['id']}_seed{seed}"
+            rounds = []
+
+            for r_info in IMP_ROUNDS:
+                run_id = f"{data_item['id']}_{r_info['id']}_seed{seed}"
+                rounds.append({
+                    "round_idx": r_info["round_idx"],
+                    "round_id": r_info["id"],
+                    "run_id": run_id,
+                    "remaining_ratio": r_info["remaining_ratio"],
+                    "prune_from_remaining": r_info["prune_from_remaining"],
+                    "label": r_info["label"],
+                })
+
+            trajectories.append({
+                "trajectory_idx": traj_idx,
+                "trajectory_id": traj_id,
+                "data_id": data_item["id"],
+                "sampling_ratio": data_item["sampling_ratio"],
+                "data_sparsity_ratio": data_item["sparsity_ratio"],
+                "num_points": data_item["num_points"],
+                "seed": seed,
+                "rounds": rounds,
+            })
+            traj_idx += 1
+
+    return trajectories
+
+
 def generate_factorial_runs() -> List[Dict[str, Any]]:
     """
     Generate all 48 combinations of the 4x4 factorial matrix across 3 seeds.
@@ -72,6 +120,7 @@ def generate_factorial_runs() -> List[Dict[str, Any]]:
                     "run_id": run_id,
                     "condition_code": cond_code,
                     "num_points": data_item["num_points"],
+                    "sampling_ratio": data_item.get("sampling_ratio", 1.0),
                     "data_sparsity_ratio": data_item["sparsity_ratio"],
                     "remaining_ratio": model_item["remaining_ratio"],
                     "prune_ratio": model_item["prune_ratio"],

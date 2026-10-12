@@ -2,19 +2,23 @@ import os
 import time
 import json
 from typing import Dict, Any, List, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 
 from utils.seed import set_seed
 from utils.config import get_experiment_config
 from utils.wandb_logger import WandbLogger
 from .manifest import ExperimentManifest, append_to_master_results
-from .matrix import generate_factorial_runs
+from .matrix import generate_factorial_runs, generate_imp_trajectories
 
 try:
     import torch
     import torch.nn as nn
     from models.pointnet import PointNetMinimal
-    from models.pruning import apply_global_magnitude_pruning, rewind_weights
+    from models.pruning import (
+        apply_global_magnitude_pruning,
+        apply_cumulative_magnitude_pruning,
+        rewind_weights,
+    )
     from data.dataset import get_dataloader, build_gpu_cached_loader
     from training.trainer import PointNetTrainer, evaluate_model
     _HAS_TORCH = True
@@ -210,7 +214,7 @@ def run_single_condition(
         "seed": seed,
         "status": "COMPLETED",
         "duration_sec": duration_sec,
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
         "dry_run": dry_run,
     }
 
@@ -293,3 +297,214 @@ def run_factorial_suite(
 
     print(f"\n[Suite] Completed all {total_runs} runs.")
     return results
+
+
+def run_imp_trajectory(
+    trajectory_spec: Dict[str, Any],
+    config_dir: str = "configs",
+    output_root: str = "outputs",
+    device_str: str = "cuda",
+    resume: bool = True,
+    dry_run: bool = False,
+) -> List[Dict[str, Any]]:
+    """
+    Execute a full progressive IMP trajectory across 4 sequential rounds (Round 0 -> Round 3).
+    Round 0 trains dense weights and checkpoints W0.
+    Rounds 1..3 apply cumulative pruning, rewind active weights to W0, and retrain.
+    """
+    traj_id = trajectory_spec["trajectory_id"]
+    data_id = trajectory_spec["data_id"]
+    sampling_ratio = trajectory_spec["sampling_ratio"]
+    data_sparsity_ratio = trajectory_spec["data_sparsity_ratio"]
+    seed = trajectory_spec["seed"]
+    rounds = trajectory_spec["rounds"]
+    dry_run = dry_run or trajectory_spec.get("dry_run", False)
+
+    print(f"\n==================================================")
+    print(f"[IMP Trajectory] Starting: {traj_id}")
+    print(f"[IMP Trajectory] Data: {data_id} (ratio={sampling_ratio}) | Seed: {seed}")
+    print(f"==================================================")
+
+    trajectory_results = []
+    set_seed(seed)
+
+    if dry_run or not _HAS_TORCH:
+        for r_info in rounds:
+            run_id = r_info["run_id"]
+            manifest = ExperimentManifest(output_root=output_root, run_id=run_id)
+            if resume and manifest.is_completed():
+                with open(manifest.metrics_path, "r", encoding="utf-8") as f:
+                    saved = json.load(f)
+                    saved["status"] = "COMPLETED"
+                    saved["recovered"] = True
+                    trajectory_results.append(saved)
+                    continue
+
+            mock_metrics = {
+                "run_id": run_id,
+                "round_idx": r_info["round_idx"],
+                "remaining_ratio": r_info["remaining_ratio"],
+                "accuracy": round(0.85 - r_info["round_idx"] * 0.01, 4),
+                "macro_f1": round(0.82 - r_info["round_idx"] * 0.01, 4),
+                "loss": round(0.35 + r_info["round_idx"] * 0.02, 4),
+                "status": "COMPLETED",
+                "dry_run": True,
+            }
+            master_record = {
+                "run_id": run_id,
+                "trajectory_id": traj_id,
+                "condition_code": traj_id,
+                "num_points": trajectory_spec.get("num_points", 1024),
+                "sampling_ratio": sampling_ratio,
+                "data_sparsity_ratio": data_sparsity_ratio,
+                "remaining_ratio": r_info["remaining_ratio"],
+                "prune_ratio": round(1.0 - r_info["remaining_ratio"], 4),
+                "seed": seed,
+                "accuracy": mock_metrics["accuracy"],
+                "macro_f1": mock_metrics["macro_f1"],
+                "loss": mock_metrics["loss"],
+                "duration_sec": 0.01,
+            }
+            results_csv_path = os.path.join(output_root, "results.csv")
+            append_to_master_results(results_csv_path, master_record)
+            manifest.save_run_artifacts(config={}, metrics=mock_metrics, metadata={"dry_run": True})
+            trajectory_results.append(mock_metrics)
+        return trajectory_results
+
+    device = torch.device(device_str if torch.cuda.is_available() and device_str.startswith("cuda") else "cpu")
+
+    train_split = "data/splits/train.txt"
+    val_split = "data/splits/val.txt"
+    test_split = "data/splits/test.txt"
+    processed_dir = "data/processed"
+
+    train_loader = get_dataloader(
+        split_file=train_split,
+        data_dir=processed_dir,
+        sampling_ratio=sampling_ratio,
+        batch_size=32,
+        shuffle=True,
+    )
+    val_loader = get_dataloader(
+        split_file=val_split,
+        data_dir=processed_dir,
+        sampling_ratio=sampling_ratio,
+        batch_size=32,
+        shuffle=False,
+    )
+    test_loader = get_dataloader(
+        split_file=test_split,
+        data_dir=processed_dir,
+        sampling_ratio=sampling_ratio,
+        batch_size=32,
+        shuffle=False,
+    )
+
+    model = PointNetMinimal(num_classes=3).to(device)
+    checkpoint_dir = os.path.join("checkpoints", traj_id)
+    os.makedirs(checkpoint_dir, exist_ok=True)
+
+    trainer = PointNetTrainer(
+        model=model,
+        train_loader=train_loader,
+        val_loader=val_loader,
+        device=device,
+        checkpoint_dir=checkpoint_dir,
+    )
+    trainer.save_w0("w0_initial.pt")
+
+    for r_info in rounds:
+        round_idx = r_info["round_idx"]
+        run_id = r_info["run_id"]
+        manifest = ExperimentManifest(output_root=output_root, run_id=run_id)
+
+        if resume and manifest.is_completed():
+            print(f"[IMP Runner] Skipping completed round: {run_id}")
+            with open(manifest.metrics_path, "r", encoding="utf-8") as f:
+                saved = json.load(f)
+                trajectory_results.append(saved)
+                continue
+
+        start_time = time.time()
+        print(f"\n--- [Round {round_idx}] {run_id} | Remaining: {r_info['remaining_ratio']*100:.1f}% ---")
+
+        if round_idx > 0:
+            prune_ratio_from_remaining = r_info["prune_from_remaining"]
+            print(f"[IMP Runner] Pruning {prune_ratio_from_remaining * 100:.1f}% from remaining active weights...")
+            apply_cumulative_magnitude_pruning(model, prune_ratio_from_remaining=prune_ratio_from_remaining)
+            print(f"[IMP Runner] Rewinding active surviving weights to W0...")
+            rewind_weights(model, trainer.w0_state)
+
+        trainer.fit(num_epochs=100, save_best_name=f"best_round_{round_idx}.pt")
+        metrics = evaluate_model(model, test_loader, device=device, criterion=trainer.criterion)
+        duration_sec = round(time.time() - start_time, 2)
+
+        master_record = {
+            "run_id": run_id,
+            "trajectory_id": traj_id,
+            "condition_code": traj_id,
+            "num_points": trajectory_spec.get("num_points", 1024),
+            "sampling_ratio": sampling_ratio,
+            "data_sparsity_ratio": data_sparsity_ratio,
+            "remaining_ratio": r_info["remaining_ratio"],
+            "prune_ratio": round(1.0 - r_info["remaining_ratio"], 4),
+            "seed": seed,
+            "accuracy": metrics.get("accuracy", 0.0),
+            "macro_f1": metrics.get("macro_f1", 0.0),
+            "macro_precision": metrics.get("macro_precision", 0.0),
+            "macro_recall": metrics.get("macro_recall", 0.0),
+            "recall_car": metrics.get("recall_car", 0.0),
+            "recall_pedestrian": metrics.get("recall_pedestrian", 0.0),
+            "recall_cyclist": metrics.get("recall_cyclist", 0.0),
+            "r_ped_to_cyc": metrics.get("r_ped_to_cyc", 0.0),
+            "r_cyc_to_ped": metrics.get("r_cyc_to_ped", 0.0),
+            "loss": metrics.get("loss", 0.0),
+            "duration_sec": duration_sec,
+        }
+
+        results_csv_path = os.path.join(output_root, "results.csv")
+        append_to_master_results(results_csv_path, master_record)
+
+        manifest.save_run_artifacts(
+            config={"data": {"sampling_ratio": sampling_ratio}, "round": r_info},
+            metrics=metrics,
+            metadata=master_record,
+        )
+        trajectory_results.append(master_record)
+
+    return trajectory_results
+
+
+def run_all_imp_trajectories(
+    trajectories: Optional[List[Dict[str, Any]]] = None,
+    config_dir: str = "configs",
+    output_root: str = "outputs",
+    device_str: str = "cuda",
+    resume: bool = True,
+    dry_run: bool = False,
+) -> List[Dict[str, Any]]:
+    """
+    Execute all 12 progressive IMP trajectories (48 cycles total).
+    """
+    if trajectories is None:
+        trajectories = generate_imp_trajectories()
+
+    all_results = []
+    total = len(trajectories)
+    print(f"[IMP Suite] Executing {total} progressive trajectories (48 training cycles)...")
+
+    for idx, traj in enumerate(trajectories, 1):
+        print(f"\n>>> Trajectory [{idx}/{total}]: {traj['trajectory_id']}")
+        res = run_imp_trajectory(
+            trajectory_spec=traj,
+            config_dir=config_dir,
+            output_root=output_root,
+            device_str=device_str,
+            resume=resume,
+            dry_run=dry_run,
+        )
+        all_results.extend(res)
+
+    print(f"\n[IMP Suite] Finished {total} trajectories ({len(all_results)} rounds).")
+    return all_results
+
