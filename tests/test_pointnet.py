@@ -22,10 +22,11 @@ class TestPointNet(unittest.TestCase):
             with self.assertRaises(ImportError):
                 model.forward(None, mask=None)
         else:
-            x = torch.randn(1, 3, 4)
-            mask = torch.ones(1, 4, dtype=torch.bool)
+            model.eval()
+            x = torch.randn(2, 3, 4)
+            mask = torch.ones(2, 4, dtype=torch.bool)
             out = model(x, mask=mask)
-            self.assertEqual(out.shape, (1, 3))
+            self.assertEqual(out.shape, (2, 3))
 
     @unittest.skipUnless(_HAS_TORCH, "PyTorch required for PointNet forward tests")
     def test_pointnet_forward_shapes_and_invariance(self):
