@@ -28,3 +28,11 @@ def test_css_exists_and_contains_design_tokens():
     assert "--bg-primary" in content
     assert "--accent-cyan" in content
     assert "--accent-gold" in content
+
+def test_threejs_is_vendored_locally():
+    ui = Path("src/ui")
+    html = (ui / "index.html").read_text(encoding="utf-8")
+    assert (ui / "lib" / "three.module.min.js").exists()
+    assert (ui / "lib" / "OrbitControls.js").exists()
+    assert "unpkg.com" not in html and "cdn" not in html.lower()
+

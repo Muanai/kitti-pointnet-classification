@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PointNet KITTI Studio | Double Sparsity 3D Evaluation</title>
   <link rel="stylesheet" href="style.css">
-  <!-- Load Three.js and OrbitControls via ES Modules from CDN -->
+  <!-- Load Three.js and OrbitControls via Local Vendored ES Modules -->
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        "three": "./lib/three.module.min.js",
+        "three/addons/controls/OrbitControls.js": "./lib/OrbitControls.js"
       }
     }
   </script>
