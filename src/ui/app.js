@@ -177,23 +177,23 @@ function renderPoints(pane, points, isBaseline = false, criticalIndices = []) {
   updateBoundingBox(pane, points);
 }
 
+function isCellAvailable(dLevel, mLevel) {
+  const cellKey = `d${dLevel}_${mLevel}`;
+  const cellInfo = state.cellStatuses[cellKey];
+  return cellInfo ? cellInfo.available : true;
+}
+
 function updateModelButtonStates() {
   const badge = document.getElementById('model-unavailable-badge');
   const dKey = `d${state.dLevel}`;
 
   document.querySelectorAll('#group-model-sparsity .radio-segmented-item').forEach(btn => {
     const mVal = btn.getAttribute('data-value');
-    const cellKey = `${dKey}_${mVal}`;
-    const cellInfo = state.cellStatuses[cellKey];
-    const isAvail = cellInfo ? cellInfo.available : true;
-
+    const isAvail = isCellAvailable(state.dLevel, mVal);
     btn.classList.toggle('disabled', !isAvail);
   });
 
-  const currentCellKey = `${dKey}_${state.modelSparsityLevel}`;
-  const currentCellInfo = state.cellStatuses[currentCellKey];
-  const isCurrentAvail = currentCellInfo ? currentCellInfo.available : true;
-
+  const isCurrentAvail = isCellAvailable(state.dLevel, state.modelSparsityLevel);
   if (badge) {
     badge.style.display = isCurrentAvail ? 'none' : 'inline-block';
   }

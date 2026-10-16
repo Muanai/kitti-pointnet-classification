@@ -60,6 +60,29 @@ def open_browser_delayed(url: str, delay: float = 1.2):
     t.start()
 
 
+def check_manifest_status(checkpoints_dir: Path = None):
+    """
+    Check the status of model checkpoints defined in manifest.json.
+    Returns (available_count, total_cells, manifest_exists).
+    """
+    if checkpoints_dir is None:
+        checkpoints_dir = PROJECT_ROOT / "checkpoints"
+    manifest_file = checkpoints_dir / "manifest.json"
+    if not manifest_file.exists():
+        return 0, 16, False
+    try:
+        import json
+        data = json.loads(manifest_file.read_text(encoding="utf-8"))
+        cells = data.get("cells", {})
+        available = sum(
+            1 for c, meta in cells.items()
+            if meta is not None and (checkpoints_dir / meta.get("file", "")).exists()
+        )
+        return available, 16, True
+    except Exception:
+        return 0, 16, False
+
+
 def main():
     args = parse_args()
     
@@ -72,9 +95,15 @@ def main():
         sys.exit(1)
         
     url = f"http://{args.host}:{args.port}"
+    avail, total, manifest_exists = check_manifest_status()
     print("=" * 65)
     print("  PointNet KITTI Double Sparsity 3D Evaluation Studio")
     print(f"  Local URL: {url}")
+    print(f"  Model Cells Available: {avail}/{total}")
+    if avail == 0:
+        print("  [WARNING] No trained model checkpoints found in checkpoints/manifest.json.")
+        print("  Run 'python scripts/build_manifest.py' once training finishes to populate models.")
+        print("  The studio will display 'Unavailable (training in progress)' badges.")
     print("  Press Ctrl+C to terminate.")
     print("=" * 65)
     
