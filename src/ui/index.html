@@ -25,26 +25,12 @@
 
     <div class="header-controls">
       <div id="preset-selector" class="preset-group">
-        <!-- Preset pills with VRU boundary cases -->
-        <button class="preset-btn active" data-id="car_dense_01">Car #1 (Dense)</button>
-        <button class="preset-btn" data-id="car_sparse_02">Car #2 (Sparse)</button>
-        <button class="preset-btn" data-id="pedestrian_normal_01">Pedestrian #1</button>
-        <button class="preset-btn" data-id="pedestrian_sparse_02">Pedestrian #2 (VRU Boundary)</button>
-        <button class="preset-btn" data-id="cyclist_hybrid_01">Cyclist #1</button>
-        <button class="preset-btn" data-id="cyclist_sparse_02">Cyclist #2 (VRU Boundary)</button>
+        <!-- Dynamically populated from /api/samples -->
+        <span class="loading-presets">Loading KITTI objects...</span>
       </div>
 
       <input type="file" id="file-upload-input" accept=".npy">
       <button id="btn-upload-file" class="btn-upload">↑ Upload .npy</button>
-
-      <div class="seed-wrapper">
-        <span>Seed:</span>
-        <select id="seed-select" class="seed-select">
-          <option value="42" selected>42 (Standard)</option>
-          <option value="1337">1337</option>
-          <option value="2026">2026</option>
-        </select>
-      </div>
     </div>
   </header>
 
@@ -93,24 +79,13 @@
       <label>
         <span>Model Pruning (M):</span>
         <span id="label-model-sparsity" class="slider-val-badge">50% Active (M2)</span>
+        <span id="model-unavailable-badge" class="badge-unavailable" style="display: none;">Unavailable (Training in progress)</span>
       </label>
       <div id="group-model-sparsity" class="radio-segmented-group">
         <div class="radio-segmented-item" data-value="m0">M0 (100%)</div>
         <div class="radio-segmented-item" data-value="m1">M1 (80%)</div>
         <div class="radio-segmented-item active" data-value="m2">M2 (50%)</div>
         <div class="radio-segmented-item" data-value="m3">M3 (20%)</div>
-      </div>
-    </div>
-
-    <!-- Evaluation Mode Toggle (Matched Matrix vs Stress-Test) -->
-    <div class="control-block">
-      <label>
-        <span>Evaluation Mode:</span>
-        <span id="label-eval-mode" class="slider-val-badge">Matched Matrix</span>
-      </label>
-      <div id="group-eval-mode" class="radio-segmented-group">
-        <div class="radio-segmented-item active" data-mode="matched">Matched (D, M)</div>
-        <div class="radio-segmented-item" data-mode="stresstest">Stress-Test (Dense M0)</div>
       </div>
     </div>
 
@@ -138,30 +113,30 @@
       <div id="card-prob-car" class="prob-card car winner">
         <div class="prob-header">
           <span>Car</span>
-          <span id="val-prob-car">98.2%</span>
+          <span id="val-prob-car">--%</span>
         </div>
         <div class="prob-bar-track">
-          <div id="bar-prob-car" class="prob-bar-fill" style="width: 98.2%;"></div>
+          <div id="bar-prob-car" class="prob-bar-fill" style="width: 0%;"></div>
         </div>
       </div>
 
       <div id="card-prob-pedestrian" class="prob-card pedestrian">
         <div class="prob-header">
           <span>Pedestrian</span>
-          <span id="val-prob-pedestrian">1.1%</span>
+          <span id="val-prob-pedestrian">--%</span>
         </div>
         <div class="prob-bar-track">
-          <div id="bar-prob-pedestrian" class="prob-bar-fill" style="width: 1.1%;"></div>
+          <div id="bar-prob-pedestrian" class="prob-bar-fill" style="width: 0%;"></div>
         </div>
       </div>
 
       <div id="card-prob-cyclist" class="prob-card cyclist">
         <div class="prob-header">
           <span>Cyclist</span>
-          <span id="val-prob-cyclist">0.7%</span>
+          <span id="val-prob-cyclist">--%</span>
         </div>
         <div class="prob-bar-track">
-          <div id="bar-prob-cyclist" class="prob-bar-fill" style="width: 0.7%;"></div>
+          <div id="bar-prob-cyclist" class="prob-bar-fill" style="width: 0%;"></div>
         </div>
       </div>
     </div>
@@ -170,22 +145,22 @@
     <div class="telemetry-meta">
       <div class="meta-chip highlight-chip">
         <span class="meta-label">Decision Status</span>
-        <span id="decision-status-badge" class="meta-val status-preserved">PRESERVED (Car)</span>
+        <span id="decision-status-badge" class="meta-val status-preserved">PRESERVED</span>
       </div>
 
       <div class="meta-chip">
         <span class="meta-label">Latency</span>
-        <span id="val-latency" class="meta-val">3.4 ms</span>
+        <span id="val-latency" class="meta-val">-- ms</span>
       </div>
 
       <div class="meta-chip">
         <span class="meta-label">Critical Points</span>
-        <span id="val-critical-count" class="meta-val">24 pts</span>
+        <span id="val-critical-count" class="meta-val">-- pts</span>
       </div>
 
       <div class="meta-chip">
         <span class="meta-label">Drift (PSI)</span>
-        <span id="psi-status-badge" class="meta-val stable">STABLE (0.04)</span>
+        <span id="psi-status-badge" class="meta-val stable">STABLE</span>
       </div>
     </div>
   </footer>

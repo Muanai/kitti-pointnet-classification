@@ -3,12 +3,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 // State management
 const state = {
-  sampleId: 'car_dense_01',
+  sampleId: '',
   dataSparsityRatio: 0.5,
-  modelSparsityLevel: 'm2',
-  evalMode: 'matched', // 'matched' or 'stresstest'
+  dLevel: 1,
+  modelSparsityLevel: 'm0',
   baselineClassName: 'Car',
-  seed: 42,
   cameraSync: true,
   highlightCriticalPoints: true,
   showBoundingBox: true,
@@ -16,6 +15,7 @@ const state = {
   currentBaselinePoints: [],
   currentActivePoints: [],
   currentCriticalIndices: [],
+  cellStatuses: {},
   isSyncing: false
 };
 
@@ -58,7 +58,7 @@ function initScene(canvasId) {
   grid.position.y = -0.6;
   scene.add(grid);
 
-  // Subtle ambient & point lights
+  // Subtle ambient & directional lights
   scene.add(new THREE.AmbientLight(0xffffff, 0.7));
   const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
   dirLight.position.set(2, 4, 3);
@@ -110,7 +110,7 @@ function createPointGeometry(points, isBaseline = false, criticalIndices = []) {
       colors[i * 3 + 2] = 1.0;
     } else {
       if (state.highlightCriticalPoints && critSet.has(i)) {
-        // Vivid glowing amber/gold for PointNet critical winning points
+        // Vivid glowing amber/gold for PointNet critical points
         colors[i * 3] = 1.0;
         colors[i * 3 + 1] = 0.7;
         colors[i * 3 + 2] = 0.0;
@@ -157,7 +157,10 @@ function renderPoints(pane, points, isBaseline = false, criticalIndices = []) {
     pane.pointsObj = null;
   }
 
-  if (points.length === 0) return;
+  if (points.length === 0) {
+    updateBoundingBox(pane, []);
+    return;
+  }
 
   const geometry = createPointGeometry(points, isBaseline, criticalIndices);
   const material = new THREE.PointsMaterial({
@@ -174,18 +177,85 @@ function renderPoints(pane, points, isBaseline = false, criticalIndices = []) {
   updateBoundingBox(pane, points);
 }
 
+function updateModelButtonStates() {
+  const badge = document.getElementById('model-unavailable-badge');
+  const dKey = `d${state.dLevel}`;
+
+  document.querySelectorAll('#group-model-sparsity .radio-segmented-item').forEach(btn => {
+    const mVal = btn.getAttribute('data-value');
+    const cellKey = `${dKey}_${mVal}`;
+    const cellInfo = state.cellStatuses[cellKey];
+    const isAvail = cellInfo ? cellInfo.available : true;
+
+    btn.classList.toggle('disabled', !isAvail);
+  });
+
+  const currentCellKey = `${dKey}_${state.modelSparsityLevel}`;
+  const currentCellInfo = state.cellStatuses[currentCellKey];
+  const isCurrentAvail = currentCellInfo ? currentCellInfo.available : true;
+
+  if (badge) {
+    badge.style.display = isCurrentAvail ? 'none' : 'inline-block';
+  }
+}
+
 // REST API calls
-async function fetchPrediction() {
+async function fetchHealth() {
   try {
-    const activeModel = (state.evalMode === 'stresstest') ? 'm0' : state.modelSparsityLevel;
+    const res = await fetch('/api/health');
+    if (res.ok) {
+      const data = await res.json();
+      state.cellStatuses = data.cells || {};
+      updateModelButtonStates();
+    }
+  } catch (err) {
+    console.error('Failed to fetch health/manifest status:', err);
+  }
+}
 
-    const payload = {
-      sample_id: state.sampleId,
-      data_sparsity: state.dataSparsityRatio,
-      model_sparsity: activeModel,
-      seed: state.seed
-    };
+async function fetchSamples() {
+  try {
+    const res = await fetch('/api/samples');
+    if (!res.ok) return;
+    const samples = await res.json();
+    if (!samples || samples.length === 0) return;
 
+    const selector = document.getElementById('preset-selector');
+    selector.innerHTML = '';
+
+    samples.forEach((s, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'preset-btn' + (idx === 0 ? ' active' : '');
+      btn.setAttribute('data-id', s.id);
+      
+      const isBoundary = s.point_count < 30 ? ' (Boundary)' : '';
+      btn.textContent = `${s.class_name} (${s.point_count} pts${isBoundary})`;
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.sampleId = s.id;
+        fetchPrediction();
+      });
+      selector.appendChild(btn);
+    });
+
+    state.sampleId = samples[0].id;
+    fetchPrediction();
+  } catch (err) {
+    console.error('Failed to load preset samples:', err);
+  }
+}
+
+async function fetchPrediction() {
+  if (!state.sampleId) return;
+
+  const cellKey = `d${state.dLevel}_${state.modelSparsityLevel}`;
+  const cellInfo = state.cellStatuses[cellKey];
+  const isAvailable = cellInfo ? cellInfo.available : true;
+
+  updateModelButtonStates();
+
+  try {
     // 1. Fetch Baseline sample details for Left Viewport
     const sampleRes = await fetch(`/api/samples/${state.sampleId}`);
     if (sampleRes.ok) {
@@ -195,19 +265,41 @@ async function fetchPrediction() {
       renderPoints(studio.baseline, sampleData.points, true);
 
       document.getElementById('baseline-stats').textContent = 
-        `Points: ${sampleData.raw_points} / ${sampleData.raw_points} (100%) | Ground Truth: ${sampleData.class_name}`;
+        `Points: ${sampleData.raw_points} (100%) | Baseline (D0, M0) | Class: ${sampleData.class_name}`;
     }
 
-    // 2. Fetch Active Sparsity Prediction for Right Viewport
+    if (!isAvailable) {
+      document.getElementById('active-stats').textContent = 
+        `Cell ${cellKey.toUpperCase()} Unavailable (Training in progress on cluster)`;
+      renderPoints(studio.active, []);
+      resetTelemetryUnavailable();
+      return;
+    }
+
+    // 2. Fetch Active Treatment Prediction
+    const payload = {
+      sample_id: state.sampleId,
+      data_sparsity: state.dataSparsityRatio,
+      model_sparsity: state.modelSparsityLevel
+    };
+
     const predRes = await fetch('/api/predict', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
 
-    if (!predRes.ok) {
+    if (predRes.status === 409) {
       const err = await predRes.json();
-      console.error('Prediction failed:', err);
+      document.getElementById('active-stats').textContent = 
+        `Cell ${cellKey.toUpperCase()} Unavailable`;
+      renderPoints(studio.active, []);
+      resetTelemetryUnavailable();
+      return;
+    }
+
+    if (!predRes.ok) {
+      console.error('Prediction failed:', await predRes.text());
       return;
     }
 
@@ -217,17 +309,37 @@ async function fetchPrediction() {
 
     renderPoints(studio.active, data.subsampled_points, false, data.critical_point_indices);
 
-    // Update active stats
     const pct = Math.round(state.dataSparsityRatio * 100);
-    const modeTag = state.evalMode === 'stresstest' ? 'Stress-Test (Dense M0)' : `Matched (${state.modelSparsityLevel.toUpperCase()})`;
     document.getElementById('active-stats').textContent = 
-      `Points: ${data.point_counts.subsampled} / ${data.point_counts.raw} (${pct}%) | Mode: ${modeTag}`;
+      `Points: ${data.point_counts.subsampled} / ${data.point_counts.raw} (${pct}%) | Model: ${data.model_cell.toUpperCase()}`;
 
-    // Update Telemetry & Probability Gauges
     updateTelemetry(data);
   } catch (err) {
     console.error('Network error during prediction:', err);
   }
+}
+
+function resetTelemetryUnavailable() {
+  ['car', 'pedestrian', 'cyclist'].forEach(cls => {
+    const valEl = document.getElementById(`val-prob-${cls}`);
+    const barEl = document.getElementById(`bar-prob-${cls}`);
+    const cardEl = document.getElementById(`card-prob-${cls}`);
+    if (valEl) valEl.textContent = '--%';
+    if (barEl) barEl.style.width = '0%';
+    if (cardEl) cardEl.classList.remove('winner');
+  });
+
+  const decisionBadge = document.getElementById('decision-status-badge');
+  if (decisionBadge) {
+    decisionBadge.textContent = 'UNAVAILABLE';
+    decisionBadge.className = 'meta-val status-flipped';
+  }
+
+  const latencyEl = document.getElementById('val-latency');
+  if (latencyEl) latencyEl.textContent = '-- ms';
+
+  const critEl = document.getElementById('val-critical-count');
+  if (critEl) critEl.textContent = '-- pts';
 }
 
 function updateTelemetry(data) {
@@ -255,7 +367,6 @@ function updateTelemetry(data) {
     }
   });
 
-  // Latency & Critical points count
   const latencyEl = document.getElementById('val-latency');
   if (latencyEl) latencyEl.textContent = `${data.latency_ms} ms`;
 
@@ -286,54 +397,27 @@ function updateTelemetry(data) {
 }
 
 function bindUiEvents() {
-  // Evaluation Mode Toggle (Matched Matrix vs Stress-Test)
-  document.querySelectorAll('#group-eval-mode .radio-segmented-item').forEach(item => {
-    item.addEventListener('click', (e) => {
-      document.querySelectorAll('#group-eval-mode .radio-segmented-item').forEach(i => i.classList.remove('active'));
-      e.target.classList.add('active');
-      state.evalMode = e.target.getAttribute('data-mode');
-      document.getElementById('label-eval-mode').textContent = e.target.textContent;
-      fetchPrediction();
-    });
-  });
-
-  // Preset buttons
-  document.querySelectorAll('.preset-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
-      e.target.classList.add('active');
-      state.sampleId = e.target.getAttribute('data-id');
-      fetchPrediction();
-    });
-  });
-
   // Data Sparsity Slider
   const slider = document.getElementById('slider-data-sparsity');
   const sliderLabel = document.getElementById('label-data-sparsity');
   slider.addEventListener('input', (e) => {
     const idx = parseInt(e.target.value, 10);
+    state.dLevel = idx;
     state.dataSparsityRatio = SPARSITY_RATIOS[idx];
     sliderLabel.textContent = SPARSITY_LABELS[idx];
+    updateModelButtonStates();
     fetchPrediction();
   });
 
   // Model Sparsity Segmented Radio Group
-  document.querySelectorAll('.radio-segmented-item').forEach(item => {
+  document.querySelectorAll('#group-model-sparsity .radio-segmented-item').forEach(item => {
     item.addEventListener('click', (e) => {
-      document.querySelectorAll('.radio-segmented-item').forEach(i => i.classList.remove('active'));
+      document.querySelectorAll('#group-model-sparsity .radio-segmented-item').forEach(i => i.classList.remove('active'));
       e.target.classList.add('active');
       state.modelSparsityLevel = e.target.getAttribute('data-value');
-      document.getElementById('label-model-sparsity').textContent = 
-        `${e.target.textContent}`;
+      document.getElementById('label-model-sparsity').textContent = e.target.textContent;
       fetchPrediction();
     });
-  });
-
-  // Seed Selector
-  const seedSelect = document.getElementById('seed-select');
-  seedSelect.addEventListener('change', (e) => {
-    state.seed = parseInt(e.target.value, 10);
-    fetchPrediction();
   });
 
   // Camera Sync Toggle Button
@@ -383,7 +467,7 @@ function bindUiEvents() {
 
       if (!res.ok) {
         const err = await res.json();
-        alert(`Upload error: ${err.detail || 'Failed to upload'}`);
+        alert(`Upload error: ${err.detail?.message || 'Failed to upload'}`);
         return;
       }
 
@@ -427,7 +511,7 @@ function animate() {
 }
 
 // Application entrypoint
-function main() {
+async function main() {
   studio.baseline = initScene('canvas-baseline');
   studio.active = initScene('canvas-active');
 
@@ -435,8 +519,8 @@ function main() {
   bindUiEvents();
   animate();
 
-  // Initial trigger
-  fetchPrediction();
+  await fetchHealth();
+  await fetchSamples();
 }
 
 window.addEventListener('DOMContentLoaded', main);

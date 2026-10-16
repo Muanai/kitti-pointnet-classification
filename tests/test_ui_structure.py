@@ -15,10 +15,15 @@ def test_html_contains_critical_elements():
         'id="probability-bars"',
         'id="psi-status-badge"',
         'id="btn-upload-file"',
-        'id="seed-select"',
+        'id="model-unavailable-badge"',
+        'id="decision-status-badge"',
     ]
     for cid in critical_ids:
         assert cid in content, f"Missing element with {cid} in index.html"
+
+    # Seed selector and eval-mode toggle must be removed
+    assert "seed-select" not in content, "seed-select must be removed from index.html"
+    assert "group-eval-mode" not in content, "group-eval-mode must be removed from index.html"
 
 def test_css_exists_and_contains_design_tokens():
     css_path = Path("src/ui/style.css")
@@ -35,4 +40,3 @@ def test_threejs_is_vendored_locally():
     assert (ui / "lib" / "three.module.min.js").exists()
     assert (ui / "lib" / "OrbitControls.js").exists()
     assert "unpkg.com" not in html and "cdn" not in html.lower()
-
