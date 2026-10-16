@@ -6,6 +6,8 @@ const state = {
   sampleId: 'car_dense_01',
   dataSparsityRatio: 0.5,
   modelSparsityLevel: 'm2',
+  evalMode: 'matched', // 'matched' or 'stresstest'
+  baselineClassName: 'Car',
   seed: 42,
   cameraSync: true,
   highlightCriticalPoints: true,
@@ -175,10 +177,12 @@ function renderPoints(pane, points, isBaseline = false, criticalIndices = []) {
 // REST API calls
 async function fetchPrediction() {
   try {
+    const activeModel = (state.evalMode === 'stresstest') ? 'm0' : state.modelSparsityLevel;
+
     const payload = {
       sample_id: state.sampleId,
       data_sparsity: state.dataSparsityRatio,
-      model_sparsity: state.modelSparsityLevel,
+      model_sparsity: activeModel,
       seed: state.seed
     };
 
@@ -187,10 +191,11 @@ async function fetchPrediction() {
     if (sampleRes.ok) {
       const sampleData = await sampleRes.json();
       state.currentBaselinePoints = sampleData.points;
+      state.baselineClassName = sampleData.class_name;
       renderPoints(studio.baseline, sampleData.points, true);
 
       document.getElementById('baseline-stats').textContent = 
-        `Points: ${sampleData.raw_points} / ${sampleData.raw_points} (100%) | Baseline (M0 Dense)`;
+        `Points: ${sampleData.raw_points} / ${sampleData.raw_points} (100%) | Ground Truth: ${sampleData.class_name}`;
     }
 
     // 2. Fetch Active Sparsity Prediction for Right Viewport
@@ -214,8 +219,9 @@ async function fetchPrediction() {
 
     // Update active stats
     const pct = Math.round(state.dataSparsityRatio * 100);
+    const modeTag = state.evalMode === 'stresstest' ? 'Stress-Test (Dense M0)' : `Matched (${state.modelSparsityLevel.toUpperCase()})`;
     document.getElementById('active-stats').textContent = 
-      `Points: ${data.point_counts.subsampled} / ${data.point_counts.raw} (${pct}%) | Model: ${state.modelSparsityLevel.toUpperCase()}`;
+      `Points: ${data.point_counts.subsampled} / ${data.point_counts.raw} (${pct}%) | Mode: ${modeTag}`;
 
     // Update Telemetry & Probability Gauges
     updateTelemetry(data);
@@ -256,6 +262,20 @@ function updateTelemetry(data) {
   const critEl = document.getElementById('val-critical-count');
   if (critEl) critEl.textContent = `${data.point_counts.critical} / ${data.point_counts.subsampled} pts`;
 
+  // Decision Status Badge: PRESERVED vs VRU MISCLASSIFIED
+  const decisionBadge = document.getElementById('decision-status-badge');
+  if (decisionBadge) {
+    const origClass = state.baselineClassName || 'Unknown';
+    const predClass = data.predicted_class;
+    if (origClass === predClass || origClass.startsWith('Unknown')) {
+      decisionBadge.textContent = `PRESERVED (${predClass})`;
+      decisionBadge.className = 'meta-val status-preserved';
+    } else {
+      decisionBadge.textContent = `VRU MISCLASSIFIED (${origClass} -> ${predClass})`;
+      decisionBadge.className = 'meta-val status-flipped';
+    }
+  }
+
   // Drift PSI status badge
   const psiBadge = document.getElementById('psi-status-badge');
   if (psiBadge && data.drift) {
@@ -266,6 +286,17 @@ function updateTelemetry(data) {
 }
 
 function bindUiEvents() {
+  // Evaluation Mode Toggle (Matched Matrix vs Stress-Test)
+  document.querySelectorAll('#group-eval-mode .radio-segmented-item').forEach(item => {
+    item.addEventListener('click', (e) => {
+      document.querySelectorAll('#group-eval-mode .radio-segmented-item').forEach(i => i.classList.remove('active'));
+      e.target.classList.add('active');
+      state.evalMode = e.target.getAttribute('data-mode');
+      document.getElementById('label-eval-mode').textContent = e.target.textContent;
+      fetchPrediction();
+    });
+  });
+
   // Preset buttons
   document.querySelectorAll('.preset-btn').forEach(btn => {
     btn.addEventListener('click', (e) => {

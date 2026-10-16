@@ -417,6 +417,23 @@ body {
 .meta-val.moderate { color: var(--accent-gold); }
 .meta-val.significant { color: var(--accent-red); }
 
+.meta-val.status-preserved {
+  color: var(--accent-green);
+  font-weight: 700;
+}
+
+.meta-val.status-flipped {
+  color: var(--accent-red);
+  font-weight: 800;
+  text-shadow: 0 0 12px rgba(255, 61, 0, 0.4);
+}
+
+.highlight-chip {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.25);
+  box-shadow: 0 0 12px rgba(0, 0, 0, 0.3);
+}
+
 #file-upload-input {
   display: none;
 }

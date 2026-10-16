@@ -18,6 +18,13 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+# Self-healing: Auto-switch to project's .venv interpreter if running outside it
+venv_python = PROJECT_ROOT / ".venv" / "Scripts" / "python.exe"
+if venv_python.exists() and Path(sys.executable).resolve() != venv_python.resolve():
+    import subprocess
+    cmd = [str(venv_python)] + sys.argv
+    sys.exit(subprocess.call(cmd))
+
 
 def parse_args(args=None):
     parser = argparse.ArgumentParser(
