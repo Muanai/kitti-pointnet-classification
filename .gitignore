@@ -1,4 +1,5 @@
 /data/
+!/data/presets/
 .idea/
 .agents/
 docs/
