@@ -1,38 +1,38 @@
 [
   {
-    "id": "car_004527_13",
+    "id": "car_004516_0",
     "class_name": "Car",
-    "point_count": 7311,
+    "point_count": 2437,
     "dimensions": [
-      5.19,
-      1.99,
-      2.13
+      3.83,
+      1.67,
+      1.48
     ],
-    "kitti_frame": "004527",
-    "object_index": 13
-  },
-  {
-    "id": "car_004492_0",
-    "class_name": "Car",
-    "point_count": 5238,
-    "dimensions": [
-      4.47,
-      1.79,
-      2.05
-    ],
-    "kitti_frame": "004492",
+    "kitti_frame": "004516",
     "object_index": 0
   },
   {
-    "id": "car_004491_1",
+    "id": "car_004492_1",
     "class_name": "Car",
-    "point_count": 95,
+    "point_count": 2313,
     "dimensions": [
-      4.06,
-      1.84,
-      1.85
+      4.45,
+      1.69,
+      1.44
     ],
-    "kitti_frame": "004491",
+    "kitti_frame": "004492",
+    "object_index": 1
+  },
+  {
+    "id": "car_004547_1",
+    "class_name": "Car",
+    "point_count": 155,
+    "dimensions": [
+      3.94,
+      1.71,
+      1.49
+    ],
+    "kitti_frame": "004547",
     "object_index": 1
   },
   {

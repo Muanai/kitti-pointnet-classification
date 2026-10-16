@@ -28,7 +28,6 @@ from src.deployment.preset_select import Candidate, select_presets
 
 CLASSES_MAP = {
     "Car": "Car",
-    "Van": "Car",
     "Pedestrian": "Pedestrian",
     "Person_sitting": "Pedestrian",
     "Cyclist": "Cyclist",
@@ -90,6 +89,14 @@ def extract_real_presets(
             n_pts = len(obj_pts)
             if n_pts < 16:
                 continue
+
+            # Ensure authentic car proportions (exclude vans and half-cut cars)
+            if canonical_class == "Car":
+                if float(obj.get("h", 0)) > 1.6:
+                    continue
+                z_span = float(obj_pts[:, 2].max() - obj_pts[:, 2].min())
+                if z_span < 2.5:
+                    continue
 
             dims = [round(float(obj["l"]), 2), round(float(obj["w"]), 2), round(float(obj["h"]), 2)]
             cand_id = f"{canonical_class.lower()}_{frame_id}_{obj_idx}"
