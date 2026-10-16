@@ -11,7 +11,6 @@ class PredictRequest(BaseModel):
     custom_points: Optional[List[List[float]]] = Field(None, description="Inline custom point coordinates [[x,y,z], ...]")
     data_sparsity: float = Field(1.0, description="Data sparsity ratio: 1.0, 0.5, 0.25, or 0.125")
     model_sparsity: str = Field("m0", description="Model sparsity level: m0, m1, m2, or m3")
-    model_data_level: Optional[int] = Field(None, description="Optional explicit D-trained model level (0..3)")
 
     @field_validator("data_sparsity")
     @classmethod
@@ -29,13 +28,6 @@ class PredictRequest(BaseModel):
         if v_clean not in valid_levels:
             raise ValueError(f"model_sparsity must be one of {valid_levels}, got {v}")
         return v_clean
-
-    @field_validator("model_data_level")
-    @classmethod
-    def validate_model_data_level(cls, v: Optional[int]) -> Optional[int]:
-        if v is not None and v not in {0, 1, 2, 3}:
-            raise ValueError(f"model_data_level must be in {{0, 1, 2, 3}}, got {v}")
-        return v
 
 
 class PointCounts(BaseModel):
@@ -61,40 +53,6 @@ class PredictResponse(BaseModel):
     latency_ms: float
     drift: DriftReport
     model_cell: str
-
-
-class StressRequest(BaseModel):
-    sample_id: Optional[str] = Field(None, description="Preset sample identifier")
-    custom_points: Optional[List[List[float]]] = Field(None, description="Inline custom point coordinates")
-    model_sparsity: str = Field("m0", description="Model sparsity level: m0, m1, m2, or m3")
-    model_data_level: int = Field(0, description="D-level model trained on (default: 0 for D0 dense baseline)")
-
-    @field_validator("model_sparsity")
-    @classmethod
-    def validate_model_sparsity(cls, v: str) -> str:
-        valid_levels = {"m0", "m1", "m2", "m3"}
-        v_clean = v.lower()
-        if v_clean not in valid_levels:
-            raise ValueError(f"model_sparsity must be one of {valid_levels}, got {v}")
-        return v_clean
-
-    @field_validator("model_data_level")
-    @classmethod
-    def validate_model_data_level(cls, v: int) -> int:
-        if v not in {0, 1, 2, 3}:
-            raise ValueError(f"model_data_level must be in {{0, 1, 2, 3}}, got {v}")
-        return v
-
-
-class StressLevelResult(BaseModel):
-    data_level: int
-    data_sparsity: float
-    prediction: PredictResponse
-
-
-class StressResponse(BaseModel):
-    model_cell: str
-    levels: List[StressLevelResult]
 
 
 class SampleMetadata(BaseModel):

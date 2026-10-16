@@ -86,45 +86,6 @@ def test_api_predict_missing_sample_and_points():
     res = client.post("/api/predict", json=payload)
     assert res.status_code in [400, 422]
 
-def test_api_stress_returns_four_levels_same_model():
-    payload = {
-        "sample_id": "car_dense_01",
-        "model_sparsity": "m0",
-        "model_data_level": 0
-    }
-    res = client.post("/api/stress", json=payload)
-    assert res.status_code == 200
-    d = res.json()
-    assert d["model_cell"] == "d0_m0"
-    assert len(d["levels"]) == 4
-    assert [l["data_level"] for l in d["levels"]] == [0, 1, 2, 3]
-    for l in d["levels"]:
-        p = l["prediction"]
-        assert all(0 <= i < p["point_counts"]["subsampled"] for i in p["critical_point_indices"])
-        assert abs(sum(p["probabilities"].values()) - 1.0) < 1e-4
-
-def test_api_stress_unavailable_model_is_409():
-    payload = {
-        "sample_id": "car_dense_01",
-        "model_sparsity": "m3",
-        "model_data_level": 3
-    }
-    res = client.post("/api/stress", json=payload)
-    assert res.status_code == 409
-    assert res.json()["detail"]["cell"] == "d3_m3"
-
-def test_api_stress_tiny_object_all_levels_have_16_points():
-    pts = np.random.randn(16, 3).tolist()
-    payload = {
-        "custom_points": pts,
-        "model_sparsity": "m0",
-        "model_data_level": 0
-    }
-    res = client.post("/api/stress", json=payload)
-    assert res.status_code == 200
-    counts = [l["prediction"]["point_counts"]["subsampled"] for l in res.json()["levels"]]
-    assert counts == [16, 16, 16, 16]
-
 def test_api_upload_valid_npy():
     arr = np.random.randn(35, 3).astype(np.float32)
     buf = io.BytesIO()
