@@ -36,9 +36,17 @@
 
   <!-- Studio Stage: Synchronized Dual Viewports -->
   <main class="studio-stage">
-    <!-- Camera Sync Floating Toggle Button -->
-    <div class="camera-sync-container">
-      <button id="btn-camera-sync" class="btn-camera-sync active">
+    <!-- Floating Camera Toolbar: Sync & Angle Presets -->
+    <div class="floating-camera-toolbar">
+      <div id="camera-presets-toolbar" class="camera-presets-group">
+        <button id="btn-view-iso" class="btn-camera-view active" data-view="iso" title="Isometric 3D Perspective">3D</button>
+        <button id="btn-view-bev" class="btn-camera-view" data-view="bev" title="Bird's Eye View (Top-Down)">BEV</button>
+        <button id="btn-view-side" class="btn-camera-view" data-view="side" title="Side Profile View">Side</button>
+        <button id="btn-view-front" class="btn-camera-view" data-view="front" title="Front Silhouette View">Front</button>
+        <button id="btn-view-reset" class="btn-camera-view" data-view="reset" title="Reset View & Zoom">↺ Reset</button>
+      </div>
+
+      <button id="btn-camera-sync" class="btn-camera-sync active" title="Synchronize camera movements between viewports">
         <span class="icon">🔒</span>
         <span class="label">Camera Sync: ON</span>
       </button>

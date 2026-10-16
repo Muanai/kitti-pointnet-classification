@@ -42,7 +42,7 @@ function initScene(canvasId) {
   scene.background = new THREE.Color(0x060910);
 
   const camera = new THREE.PerspectiveCamera(45, width / height, 0.05, 50);
-  camera.position.set(0, 1.2, 2.6);
+  camera.position.set(2.8, 1.8, 3.2);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -51,10 +51,13 @@ function initScene(canvasId) {
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.05;
+  controls.rotateSpeed = 0.75;
+  controls.minDistance = 0.5;
+  controls.maxDistance = 15.0;
   controls.target.set(0, 0, 0);
 
-  // Subtle grid
-  const grid = new THREE.GridHelper(3.0, 12, 0x00e5ff, 0x152238);
+  // Subtle ground grid
+  const grid = new THREE.GridHelper(4.0, 16, 0x00e5ff, 0x152238);
   grid.position.y = -0.6;
   scene.add(grid);
 
@@ -65,6 +68,51 @@ function initScene(canvasId) {
   scene.add(dirLight);
 
   return { scene, camera, renderer, controls, grid };
+}
+
+function computeObjectCentroid(points) {
+  if (!points || points.length === 0) return new THREE.Vector3(0, 0, 0);
+  const box = new THREE.Box3();
+  points.forEach(([x, y, z]) => {
+    box.expandByPoint(new THREE.Vector3(x, -y, z));
+  });
+  const center = new THREE.Vector3();
+  box.getCenter(center);
+  return center;
+}
+
+function setCameraView(viewName) {
+  const center = computeObjectCentroid(state.currentBaselinePoints);
+  const dist = 4.2;
+
+  [studio.baseline, studio.active].forEach(pane => {
+    if (!pane || !pane.camera || !pane.controls) return;
+    pane.controls.target.copy(center);
+
+    switch (viewName) {
+      case 'bev': // Bird's Eye View (Top-Down)
+        pane.camera.position.set(center.x, center.y + dist, center.z + 0.001);
+        break;
+      case 'side': // Side Profile (Looking from positive X)
+        pane.camera.position.set(center.x + dist, center.y + 0.3, center.z);
+        break;
+      case 'front': // Front Silhouette (Looking from positive Z)
+        pane.camera.position.set(center.x, center.y + 0.3, center.z + dist);
+        break;
+      case 'iso': // Isometric 3D (Default 45 deg)
+      case 'reset':
+      default:
+        pane.camera.position.set(center.x + 2.8, center.y + 1.8, center.z + 3.2);
+        break;
+    }
+
+    pane.controls.update();
+  });
+
+  // Update active button state in toolbar
+  document.querySelectorAll('#camera-presets-toolbar .btn-camera-view').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-view') === viewName);
+  });
 }
 
 function setupCameraSync() {
@@ -99,12 +147,12 @@ function createPointGeometry(points, isBaseline = false, criticalIndices = []) {
   for (let i = 0; i < n; i++) {
     const [x, y, z] = points[i];
     positions[i * 3] = x;
-    positions[i * 3 + 1] = z; // Map Z-up LiDAR to Y-up Three.js
-    positions[i * 3 + 2] = -y;
+    positions[i * 3 + 1] = -y; // Upright Y-axis in Three.js
+    positions[i * 3 + 2] = z;  // Longitudinal depth along ground
 
     if (isBaseline) {
-      // Smooth cyan to blue gradient based on height
-      const hNorm = Math.min(Math.max((z + 0.5) / 1.0, 0), 1);
+      // Smooth cyan to blue gradient based on height (-y)
+      const hNorm = Math.min(Math.max((-y + 0.5) / 1.5, 0), 1);
       colors[i * 3] = 0.0;
       colors[i * 3 + 1] = 0.6 + hNorm * 0.4;
       colors[i * 3 + 2] = 1.0;
@@ -139,7 +187,7 @@ function updateBoundingBox(pane, points) {
 
   const box = new THREE.Box3();
   points.forEach(([x, y, z]) => {
-    box.expandByPoint(new THREE.Vector3(x, z, -y));
+    box.expandByPoint(new THREE.Vector3(x, -y, z));
   });
 
   const helper = new THREE.Box3Helper(box, 0x00e5ff);
@@ -147,6 +195,11 @@ function updateBoundingBox(pane, points) {
   helper.material.transparent = true;
   pane.scene.add(helper);
   pane.boxObj = helper;
+
+  // Align ground grid to sit directly under the object
+  if (pane.grid) {
+    pane.grid.position.y = box.min.y;
+  }
 }
 
 function renderPoints(pane, points, isBaseline = false, criticalIndices = []) {
@@ -263,6 +316,10 @@ async function fetchPrediction() {
       state.currentBaselinePoints = sampleData.points;
       state.baselineClassName = sampleData.class_name;
       renderPoints(studio.baseline, sampleData.points, true);
+
+      const center = computeObjectCentroid(sampleData.points);
+      studio.baseline.controls.target.copy(center);
+      studio.active.controls.target.copy(center);
 
       document.getElementById('baseline-stats').textContent = 
         `Points: ${sampleData.raw_points} (100%) | Baseline (D0, M0) | Class: ${sampleData.class_name}`;
@@ -397,6 +454,14 @@ function updateTelemetry(data) {
 }
 
 function bindUiEvents() {
+  // Camera Angle View Presets
+  document.querySelectorAll('#camera-presets-toolbar .btn-camera-view').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      const view = e.currentTarget.getAttribute('data-view');
+      setCameraView(view);
+    });
+  });
+
   // Data Sparsity Slider
   const slider = document.getElementById('slider-data-sparsity');
   const sliderLabel = document.getElementById('label-data-sparsity');

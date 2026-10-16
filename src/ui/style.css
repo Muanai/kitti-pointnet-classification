@@ -204,13 +204,50 @@ body {
   text-shadow: 0 1px 3px rgba(0,0,0,0.8);
 }
 
-/* Camera Sync Floating Button */
-.camera-sync-container {
+/* Floating Camera Toolbar: Sync & Angle Presets */
+.floating-camera-toolbar {
   position: absolute;
   top: 16px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.camera-presets-group {
+  display: flex;
+  background: rgba(18, 24, 38, 0.9);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+  padding: 3px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+}
+
+.btn-camera-view {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 16px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  letter-spacing: 0.5px;
+}
+
+.btn-camera-view:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.btn-camera-view.active {
+  color: #060910;
+  background: var(--accent-cyan);
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.4);
 }
 
 .btn-camera-sync {

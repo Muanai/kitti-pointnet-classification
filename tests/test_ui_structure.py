@@ -40,3 +40,28 @@ def test_threejs_is_vendored_locally():
     assert (ui / "lib" / "three.module.min.js").exists()
     assert (ui / "lib" / "OrbitControls.js").exists()
     assert "unpkg.com" not in html and "cdn" not in html.lower()
+
+def test_camera_view_presets_toolbar_present():
+    html_path = Path("src/ui/index.html")
+    content = html_path.read_text(encoding="utf-8")
+    for cid in [
+        'id="camera-presets-toolbar"',
+        'id="btn-view-iso"',
+        'id="btn-view-bev"',
+        'id="btn-view-side"',
+        'id="btn-view-front"',
+        'id="btn-view-reset"',
+    ]:
+        assert cid in content, f"Missing {cid} in index.html"
+
+def test_app_js_coordinate_orientation_and_camera_views():
+    js_path = Path("src/ui/app.js")
+    content = js_path.read_text(encoding="utf-8")
+    # Must have camera view preset function
+    assert "setCameraView" in content
+    # Coordinate orientation: Y must be vertical (-y in camera frame), Z must be longitudinal (z)
+    # The previous bug mapped Z to Y ('positions[i * 3 + 1] = z')
+    assert "positions[i * 3 + 1] = z" not in content
+    assert "positions[i * 3 + 1] = -y" in content or "positions[i * 3 + 1] = -y" in content.replace(" ", "")
+    assert "positions[i * 3 + 2] = z" in content or "positions[i * 3 + 2] = z" in content.replace(" ", "")
+
