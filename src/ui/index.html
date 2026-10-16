@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PointNet KITTI Studio | Double Sparsity 3D Evaluation</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- Load Three.js and OrbitControls via ES Modules from CDN -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Header Bar -->
+  <header class="header-bar">
+    <div class="brand">
+      <span class="brand-badge">CRISP-ML(Q)</span>
+      <h1>PointNet KITTI Double Sparsity Studio</h1>
+    </div>
+
+    <div class="header-controls">
+      <div id="preset-selector" class="preset-group">
+        <!-- Preset pills populated dynamically or statically -->
+        <button class="preset-btn active" data-id="car_dense_01">Car #1 (Dense)</button>
+        <button class="preset-btn" data-id="car_sparse_02">Car #2 (Sparse)</button>
+        <button class="preset-btn" data-id="pedestrian_normal_01">Pedestrian #1</button>
+        <button class="preset-btn" data-id="pedestrian_sparse_02">Pedestrian #2</button>
+        <button class="preset-btn" data-id="cyclist_hybrid_01">Cyclist #1</button>
+        <button class="preset-btn" data-id="cyclist_sparse_02">Cyclist #2</button>
+      </div>
+
+      <input type="file" id="file-upload-input" accept=".npy">
+      <button id="btn-upload-file" class="btn-upload">↑ Upload .npy</button>
+
+      <div class="seed-wrapper">
+        <span>Seed:</span>
+        <select id="seed-select" class="seed-select">
+          <option value="42" selected>42 (Standard)</option>
+          <option value="1337">1337</option>
+          <option value="2026">2026</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- Studio Stage: Synchronized Dual Viewports -->
+  <main class="studio-stage">
+    <!-- Camera Sync Floating Toggle Button -->
+    <div class="camera-sync-container">
+      <button id="btn-camera-sync" class="btn-camera-sync active">
+        <span class="icon">🔒</span>
+        <span class="label">Camera Sync: ON</span>
+      </button>
+    </div>
+
+    <!-- Viewport Kiri: Baseline Reference (D0, M0) -->
+    <div class="viewport-pane">
+      <div class="viewport-overlay">
+        <span class="viewport-tag baseline">Baseline Reference (D0, M0)</span>
+        <div id="baseline-stats" class="viewport-stats">Points: 100% | Dense Baseline</div>
+      </div>
+      <canvas id="canvas-baseline" class="viewport-canvas"></canvas>
+    </div>
+
+    <!-- Viewport Kanan: Active Treatment (D, M) -->
+    <div class="viewport-pane">
+      <div class="viewport-overlay">
+        <span class="viewport-tag active">Active Treatment (Degraded)</span>
+        <div id="active-stats" class="viewport-stats">Points: 50% | Model: M2 (Pruned 50%)</div>
+      </div>
+      <canvas id="canvas-active" class="viewport-canvas"></canvas>
+    </div>
+  </main>
+
+  <!-- Interactive Controller HUD -->
+  <section class="controller-hud">
+    <!-- Data Sparsity Slider -->
+    <div class="control-block">
+      <label for="slider-data-sparsity">
+        <span>Data Sparsity (D):</span>
+        <span id="label-data-sparsity" class="slider-val-badge">50% Retained (D1)</span>
+      </label>
+      <input type="range" id="slider-data-sparsity" class="slider-custom" min="0" max="3" step="1" value="1">
+    </div>
+
+    <!-- Model Sparsity Radio Group -->
+    <div class="control-block">
+      <label>
+        <span>Model Pruning (M):</span>
+        <span id="label-model-sparsity" class="slider-val-badge">50% Active (M2)</span>
+      </label>
+      <div id="group-model-sparsity" class="radio-segmented-group">
+        <div class="radio-segmented-item" data-value="m0">M0 (100%)</div>
+        <div class="radio-segmented-item" data-value="m1">M1 (80%)</div>
+        <div class="radio-segmented-item active" data-value="m2">M2 (50%)</div>
+        <div class="radio-segmented-item" data-value="m3">M3 (20%)</div>
+      </div>
+    </div>
+
+    <!-- Visual Overlays -->
+    <div class="toggle-group">
+      <label class="toggle-item">
+        <input type="checkbox" id="toggle-critical-points" checked>
+        <span>Critical Points</span>
+      </label>
+      <label class="toggle-item">
+        <input type="checkbox" id="toggle-bounding-box" checked>
+        <span>Bounding Box</span>
+      </label>
+      <label class="toggle-item">
+        <input type="checkbox" id="toggle-ground-grid" checked>
+        <span>Grid</span>
+      </label>
+    </div>
+  </section>
+
+  <!-- Telemetry & Monitoring Drawer -->
+  <footer class="telemetry-drawer">
+    <!-- Class Probability Bars -->
+    <div id="probability-bars" class="probabilities-container">
+      <div id="card-prob-car" class="prob-card car winner">
+        <div class="prob-header">
+          <span>Car</span>
+          <span id="val-prob-car">98.2%</span>
+        </div>
+        <div class="prob-bar-track">
+          <div id="bar-prob-car" class="prob-bar-fill" style="width: 98.2%;"></div>
+        </div>
+      </div>
+
+      <div id="card-prob-pedestrian" class="prob-card pedestrian">
+        <div class="prob-header">
+          <span>Pedestrian</span>
+          <span id="val-prob-pedestrian">1.1%</span>
+        </div>
+        <div class="prob-bar-track">
+          <div id="bar-prob-pedestrian" class="prob-bar-fill" style="width: 1.1%;"></div>
+        </div>
+      </div>
+
+      <div id="card-prob-cyclist" class="prob-card cyclist">
+        <div class="prob-header">
+          <span>Cyclist</span>
+          <span id="val-prob-cyclist">0.7%</span>
+        </div>
+        <div class="prob-bar-track">
+          <div id="bar-prob-cyclist" class="prob-bar-fill" style="width: 0.7%;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Telemetry Metadata Chips -->
+    <div class="telemetry-meta">
+      <div class="meta-chip">
+        <span class="meta-label">Latency</span>
+        <span id="val-latency" class="meta-val">3.4 ms</span>
+      </div>
+
+      <div class="meta-chip">
+        <span class="meta-label">Critical Points</span>
+        <span id="val-critical-count" class="meta-val">24 pts</span>
+      </div>
+
+      <div class="meta-chip">
+        <span class="meta-label">Drift (PSI)</span>
+        <span id="psi-status-badge" class="meta-val stable">STABLE (0.04)</span>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

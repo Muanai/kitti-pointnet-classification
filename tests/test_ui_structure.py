@@ -1,0 +1,30 @@
+from pathlib import Path
+
+def test_html_contains_critical_elements():
+    html_path = Path("src/ui/index.html")
+    assert html_path.exists(), "src/ui/index.html must exist"
+    content = html_path.read_text(encoding="utf-8")
+    
+    critical_ids = [
+        'id="canvas-baseline"',
+        'id="canvas-active"',
+        'id="btn-camera-sync"',
+        'id="slider-data-sparsity"',
+        'id="group-model-sparsity"',
+        'id="toggle-critical-points"',
+        'id="probability-bars"',
+        'id="psi-status-badge"',
+        'id="btn-upload-file"',
+        'id="seed-select"',
+    ]
+    for cid in critical_ids:
+        assert cid in content, f"Missing element with {cid} in index.html"
+
+def test_css_exists_and_contains_design_tokens():
+    css_path = Path("src/ui/style.css")
+    assert css_path.exists(), "src/ui/style.css must exist"
+    content = css_path.read_text(encoding="utf-8")
+    
+    assert "--bg-primary" in content
+    assert "--accent-cyan" in content
+    assert "--accent-gold" in content
