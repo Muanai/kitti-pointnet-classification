@@ -15,6 +15,9 @@ client = TestClient(app)
 
 @pytest.fixture(autouse=True)
 def setup_test_registry(tmp_path: Path, monkeypatch):
+    from src.deployment import samples
+    samples.reset_default_presets_dir()
+
     # Create dummy checkpoints for d0_m0 and d1_m0
     m = PointNetMinimal(num_classes=3)
     torch.save(m.state_dict(), tmp_path / "d0_m0_seed42.pt")
@@ -52,8 +55,9 @@ def test_api_samples_list():
     assert len(samples) >= 1
 
 def test_api_predict_matched_uses_d_trained_model():
+    sample_id = client.get("/api/samples").json()[0]["id"]
     payload = {
-        "sample_id": "car_dense_01",
+        "sample_id": sample_id,
         "data_sparsity": 0.5,
         "model_sparsity": "m0"
     }
@@ -67,8 +71,9 @@ def test_api_predict_matched_uses_d_trained_model():
     assert len(data["subsampled_points"]) >= 16
 
 def test_api_predict_unavailable_cell_is_409():
+    sample_id = client.get("/api/samples").json()[0]["id"]
     payload = {
-        "sample_id": "car_dense_01",
+        "sample_id": sample_id,
         "data_sparsity": 0.125,
         "model_sparsity": "m3"
     }

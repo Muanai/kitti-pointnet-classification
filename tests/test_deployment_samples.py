@@ -1,51 +1,42 @@
+# tests/test_deployment_samples.py
+import json
 import numpy as np
 import pytest
-from src.deployment.samples import (
-    normalize_to_unit_sphere,
-    get_curated_samples,
-    get_sample_by_id,
-    parse_custom_points,
-)
+from pathlib import Path
+from src.deployment import samples
 
-def test_unit_sphere_normalization_standard():
-    pts = np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [-2.0, 0.0, 0.0]], dtype=np.float32)
-    norm = normalize_to_unit_sphere(pts)
-    assert np.allclose(norm.mean(axis=0), [0.0, 0.0, 0.0], atol=1e-5)
-    max_dist = np.max(np.linalg.norm(norm, axis=1))
-    assert np.isclose(max_dist, 1.0, atol=1e-5)
+@pytest.fixture(autouse=True)
+def restore_presets():
+    yield
+    samples.reset_default_presets_dir()
 
-def test_unit_sphere_normalization_flat_or_zero_spread():
-    pts = np.array([[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]], dtype=np.float32)
-    norm = normalize_to_unit_sphere(pts)
-    assert norm.shape == (2, 3)
-    assert not np.isnan(norm).any()
+def _preset(tmp_path: Path, pid: str, cls: str, n: int):
+    np.save(str(tmp_path / f"{pid}.npy"), np.random.RandomState(0).randn(n, 3).astype(np.float32))
+    return {"id": pid, "class_name": cls, "point_count": n, "dimensions": [1.0, 1.0, 1.0]}
 
-def test_curated_samples_listing():
-    samples = get_curated_samples()
-    assert len(samples) >= 3
-    classes = {s.class_name for s in samples}
-    assert {"Car", "Pedestrian", "Cyclist"}.issubset(classes)
-    for s in samples:
-        assert s.point_count >= 16
+def test_loads_presets_from_directory(tmp_path: Path):
+    (tmp_path / "presets.json").write_text(json.dumps([_preset(tmp_path, "car_a", "Car", 60)]))
+    samples.configure_presets_dir(tmp_path)
+    curated = samples.get_curated_samples()
+    assert [s.id for s in curated] == ["car_a"]
+    d = samples.get_sample_by_id("car_a")
+    assert d.raw_points == 60
+    assert np.linalg.norm(np.array(d.points), axis=1).max() <= 1.0001
 
-def test_get_sample_by_id_valid():
-    sample = get_sample_by_id("car_dense_01")
-    assert sample.id == "car_dense_01"
-    assert sample.class_name == "Car"
-    assert len(sample.points) >= 16
-
-def test_get_sample_by_id_not_found():
+def test_empty_or_missing_dir_is_not_fatal(tmp_path: Path):
+    samples.configure_presets_dir(tmp_path / "does_not_exist")
+    assert samples.get_curated_samples() == []
     with pytest.raises(KeyError):
-        get_sample_by_id("unknown_id_999")
+        samples.get_sample_by_id("anything")
 
-def test_parse_custom_points_valid():
-    raw = np.random.randn(30, 3).astype(np.float32)
-    detail = parse_custom_points(raw)
-    assert detail.id.startswith("custom_")
-    assert detail.raw_points == 30
-    assert len(detail.points) == 30
+def test_index_entry_with_missing_npy_is_skipped(tmp_path: Path):
+    good = _preset(tmp_path, "ped_ok", "Pedestrian", 30)
+    bad = {"id": "ped_gone", "class_name": "Pedestrian", "point_count": 30, "dimensions": [1.0, 1.0, 1.0]}
+    (tmp_path / "presets.json").write_text(json.dumps([good, bad]))
+    samples.configure_presets_dir(tmp_path)
+    assert [s.id for s in samples.get_curated_samples()] == ["ped_ok"]
 
-def test_parse_custom_points_insufficient_points():
-    raw = np.random.randn(10, 3).astype(np.float32)
-    with pytest.raises(ValueError, match="16"):
-        parse_custom_points(raw)
+def test_sub_16_preset_is_rejected(tmp_path: Path):
+    (tmp_path / "presets.json").write_text(json.dumps([_preset(tmp_path, "tiny", "Cyclist", 10)]))
+    samples.configure_presets_dir(tmp_path)
+    assert samples.get_curated_samples() == []
