@@ -29,20 +29,26 @@ def load_results_csv(csv_path: str) -> list:
     if not os.path.exists(csv_path):
         raise FileNotFoundError(f"Results CSV file not found: {csv_path}")
 
-    records = []
+    # Keyed by run_id so re-appended/stale duplicate rows keep only the last entry.
+    by_run_id = {}
+    n_raw = 0
     with open(csv_path, "r", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         for row in reader:
-            records.append({
+            n_raw += 1
+            by_run_id[row.get("run_id")] = {
                 "run_id": row.get("run_id"),
                 "data_sparsity": str(row.get("num_points", row.get("sampling_ratio"))),
-                "model_sparsity": str(int(float(row.get("remaining_ratio", 1.0)) * 100)),
+                "model_sparsity": str(int(round(float(row.get("remaining_ratio", 1.0)) * 100))),
                 "macro_f1": float(row.get("macro_f1", 0.0)),
                 "accuracy": float(row.get("accuracy", 0.0)),
                 "r_ped_to_cyc": float(row.get("r_ped_to_cyc", 0.0)),
                 "r_cyc_to_ped": float(row.get("r_cyc_to_ped", 0.0)),
-            })
-    return records
+            }
+    if n_raw != len(by_run_id):
+        print(f"[Evaluate] WARNING: dropped {n_raw - len(by_run_id)} duplicate run_id rows "
+              f"({n_raw} -> {len(by_run_id)}).")
+    return list(by_run_id.values())
 
 
 def main():

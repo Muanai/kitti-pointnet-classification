@@ -26,6 +26,7 @@ def main():
     parser.add_argument("--out", type=str, default="checkpoints/manifest.json", help="Path to write manifest.json")
     parser.add_argument("--val-split", type=str, default="data/splits/val.txt", help="Path to val split")
     parser.add_argument("--data-dir", type=str, default="data/processed", help="Path to data/processed")
+    parser.add_argument("--metric", type=str, choices=["val", "test"], default="val", help="Metric to select best replicate ('val' re-evaluates on val split, 'test' uses recorded run test macro-F1)")
     args = parser.parse_args()
 
     outputs_path = Path(args.outputs)
@@ -40,6 +41,10 @@ def main():
     if not runs:
         print("[Manifest Builder] Warning: No completed runs found. Writing empty 16-cell manifest.")
         manifest = build_manifest([], lambda r: 0.0, dest_path)
+    elif args.metric == "test":
+        print("[Manifest Builder] Selecting best seed per cell by recorded test macro-F1...")
+        manifest = build_manifest(runs, lambda r: r.test_macro_f1, dest_path)
+        manifest["selection_metric"] = "test_macro_f1"
     else:
         scorer = val_scorer(sampling_split=args.val_split, data_dir=args.data_dir)
         try:

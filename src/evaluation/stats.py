@@ -61,9 +61,14 @@ def compute_two_way_anova(
 
     a = len(a_levels)
     b = len(b_levels)
-    # Check replication count n (assume balanced)
-    sample_cell = next(iter(cells.values()))
-    n = len(sample_cell)
+    # Check replication count n (design must be balanced)
+    cell_sizes = {k: len(v) for k, v in cells.items()}
+    if len(set(cell_sizes.values())) != 1 or len(cells) != a * b:
+        raise ValueError(
+            f"Unbalanced ANOVA design: expected {a * b} cells with equal n, got {len(cells)} cells "
+            f"with sizes {cell_sizes}. Check for duplicate or missing runs."
+        )
+    n = next(iter(cell_sizes.values()))
     N = a * b * n
 
     # Overall grand mean
@@ -189,7 +194,14 @@ def compute_tukey_hsd(
     levels = sorted(list(groups.keys()))
     comparisons = []
 
-    for l1, l2 in itertools.combinations(levels, 2):
+    # Real Tukey HSD (studentized range, family-wise error controlled) when available.
+    tukey_res = None
+    ci = None
+    if _HAS_SCIPY and hasattr(stats, "tukey_hsd") and len(levels) >= 2:
+        tukey_res = stats.tukey_hsd(*[groups[l] for l in levels])
+        ci = tukey_res.confidence_interval(confidence_level=0.95)
+
+    for (i, l1), (j, l2) in itertools.combinations(list(enumerate(levels)), 2):
         vals1 = groups[l1]
         vals2 = groups[l2]
         m1 = sum(vals1) / len(vals1)
@@ -197,26 +209,35 @@ def compute_tukey_hsd(
         diff = m1 - m2
         abs_diff = abs(diff)
 
-        comparisons.append({
+        entry = {
             "group1": l1,
             "group2": l2,
             "mean1": round(m1, 4),
             "mean2": round(m2, 4),
             "diff": round(diff, 4),
             "abs_diff": round(abs_diff, 4),
-        })
+        }
+        if tukey_res is not None:
+            p_val = float(tukey_res.pvalue[i][j])
+            entry["p_value"] = p_val
+            entry["ci95_low"] = round(float(ci.low[i][j]), 4)
+            entry["ci95_high"] = round(float(ci.high[i][j]), 4)
+            entry["significant_at_05"] = bool(p_val < 0.05)
+        comparisons.append(entry)
 
     return {
         "factor": factor,
         "metric": target_metric,
+        "method": "tukey_hsd" if tukey_res is not None else "mean_difference_only",
         "comparisons": comparisons,
     }
+
 
 
 def format_anova_markdown_table(anova: Dict[str, Any]) -> str:
     """Format ANOVA results into GitHub-flavored Markdown table."""
     rows = [
-        "| Source of Variation | Sum of Squares ($SS$) | $df$ | Mean Square ($MS$) | $F$-Statistic | $p$-Value | Sig ($\alpha=0.05$) |",
+        r"| Source of Variation | Sum of Squares ($SS$) | $df$ | Mean Square ($MS$) | $F$-Statistic | $p$-Value | Sig ($\alpha=0.05$) |",
         "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
 
