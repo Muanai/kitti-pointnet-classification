@@ -24,15 +24,68 @@
     </div>
 
     <div class="header-controls">
-      <div id="preset-selector" class="preset-group">
-        <!-- Dynamically populated from /api/samples -->
-        <span class="loading-presets">Loading KITTI objects...</span>
-      </div>
+      <!-- Ollama-style Pill Trigger Button that opens popup modal -->
+      <button id="btn-open-presets" class="btn-preset-trigger" title="Select a 3D object sample from KITTI dataset">
+        <span class="preset-trigger-icon">📦</span>
+        <span id="current-sample-label">Select 3D Object...</span>
+        <span class="preset-trigger-badge">18 Samples</span>
+        <span class="preset-trigger-arrow">▾</span>
+      </button>
+
+      <!-- Kept in DOM for script/test reference -->
+      <div id="preset-selector" class="preset-group" style="display: none;"></div>
 
       <input type="file" id="file-upload-input" accept=".npy">
       <button id="btn-upload-file" class="btn-upload">↑ Upload .npy</button>
     </div>
   </header>
+
+  <!-- Presets Selection Modal (Ollama Minimalist Dialog) -->
+  <div id="modal-presets" class="modal-backdrop" style="display: none;">
+    <div class="modal-container">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2>Select KITTI 3D Object</h2>
+          <p class="modal-subtitle">18 curated test-split instances across 3 classes with diverse point densities</p>
+        </div>
+        <button id="btn-close-presets-modal" class="btn-modal-close" aria-label="Close dialog">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Car Category (6 items) -->
+        <div class="preset-category">
+          <div class="category-header">
+            <span class="category-pill">Car</span>
+            <span class="category-meta">6 samples (16 – 2928 pts)</span>
+          </div>
+          <div id="presets-grid-car" class="presets-grid"></div>
+        </div>
+
+        <!-- Pedestrian Category (6 items) -->
+        <div class="preset-category">
+          <div class="category-header">
+            <span class="category-pill">Pedestrian</span>
+            <span class="category-meta">6 samples (17 – 1115 pts)</span>
+          </div>
+          <div id="presets-grid-pedestrian" class="presets-grid"></div>
+        </div>
+
+        <!-- Cyclist Category (6 items) -->
+        <div class="preset-category">
+          <div class="category-header">
+            <span class="category-pill">Cyclist</span>
+            <span class="category-meta">6 samples (24 – 724 pts)</span>
+          </div>
+          <div id="presets-grid-cyclist" class="presets-grid"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span class="modal-footer-tip">Tip: Test high-density vs. boundary objects to observe point cloud resilience under sparsity.</span>
+        <button id="btn-modal-done" class="btn-modal-done">Done</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Studio Stage: Synchronized Dual Viewports -->
   <main class="studio-stage">
@@ -55,7 +108,14 @@
     <!-- Viewport Kiri: Baseline Reference (D0, M0) -->
     <div class="viewport-pane">
       <div class="viewport-overlay">
-        <span class="viewport-tag baseline">Baseline Reference (D0, M0)</span>
+        <div class="viewport-overlay-left">
+          <div class="terminal-traffic-lights">
+            <span class="light red"></span>
+            <span class="light yellow"></span>
+            <span class="light green"></span>
+          </div>
+          <span class="viewport-tag baseline">Baseline Reference (D0, M0)</span>
+        </div>
         <div id="baseline-stats" class="viewport-stats">Points: 100% | Dense Baseline</div>
       </div>
       <canvas id="canvas-baseline" class="viewport-canvas"></canvas>
@@ -64,7 +124,14 @@
     <!-- Viewport Kanan: Active Treatment (D, M) -->
     <div class="viewport-pane">
       <div class="viewport-overlay">
-        <span class="viewport-tag active">Active Treatment (Degraded)</span>
+        <div class="viewport-overlay-left">
+          <div class="terminal-traffic-lights">
+            <span class="light red"></span>
+            <span class="light yellow"></span>
+            <span class="light green"></span>
+          </div>
+          <span class="viewport-tag active">Active Treatment (Degraded)</span>
+        </div>
         <div id="active-stats" class="viewport-stats">Points: 50% | Model: M2 (Pruned 50%)</div>
       </div>
       <canvas id="canvas-active" class="viewport-canvas"></canvas>

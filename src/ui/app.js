@@ -39,7 +39,7 @@ function initScene(canvasId) {
   const height = canvas.parentElement.clientHeight || 500;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x060910);
+  scene.background = new THREE.Color(0x171717);
 
   const camera = new THREE.PerspectiveCamera(45, width / height, 0.05, 50);
   camera.position.set(2.8, 1.8, 3.2);
@@ -56,8 +56,8 @@ function initScene(canvasId) {
   controls.maxDistance = 15.0;
   controls.target.set(0, 0, 0);
 
-  // Subtle ground grid
-  const grid = new THREE.GridHelper(4.0, 16, 0x00e5ff, 0x152238);
+  // Subtle clean ground grid (Ollama technical hairline)
+  const grid = new THREE.GridHelper(4.0, 16, 0x383838, 0x242424);
   grid.position.y = -0.6;
   scene.add(grid);
 
@@ -151,22 +151,22 @@ function createPointGeometry(points, isBaseline = false, criticalIndices = []) {
     positions[i * 3 + 2] = z;  // Longitudinal depth along ground
 
     if (isBaseline) {
-      // Smooth cyan to blue gradient based on height (-y)
+      // Crisp silver-white point gradient with height (-y)
       const hNorm = Math.min(Math.max((-y + 0.5) / 1.5, 0), 1);
-      colors[i * 3] = 0.0;
-      colors[i * 3 + 1] = 0.6 + hNorm * 0.4;
-      colors[i * 3 + 2] = 1.0;
+      colors[i * 3] = 0.82 + hNorm * 0.18;
+      colors[i * 3 + 1] = 0.86 + hNorm * 0.14;
+      colors[i * 3 + 2] = 0.94 + hNorm * 0.06;
     } else {
       if (state.highlightCriticalPoints && critSet.has(i)) {
-        // Vivid glowing amber/gold for PointNet critical points
+        // Ollama semantic terminal-yellow (#ffbd2e) for critical points
         colors[i * 3] = 1.0;
-        colors[i * 3 + 1] = 0.7;
-        colors[i * 3 + 2] = 0.0;
+        colors[i * 3 + 1] = 0.74;
+        colors[i * 3 + 2] = 0.18;
       } else {
-        // Standard particle cyan
-        colors[i * 3] = 0.0;
-        colors[i * 3 + 1] = 0.85;
-        colors[i * 3 + 2] = 0.95;
+        // Crisp neutral silver-gray points
+        colors[i * 3] = 0.72;
+        colors[i * 3 + 1] = 0.76;
+        colors[i * 3 + 2] = 0.82;
       }
     }
   }
@@ -190,8 +190,8 @@ function updateBoundingBox(pane, points) {
     box.expandByPoint(new THREE.Vector3(x, -y, z));
   });
 
-  const helper = new THREE.Box3Helper(box, 0x00e5ff);
-  helper.material.opacity = 0.25;
+  const helper = new THREE.Box3Helper(box, 0xffffff);
+  helper.material.opacity = 0.22;
   helper.material.transparent = true;
   pane.scene.add(helper);
   pane.boxObj = helper;
@@ -266,34 +266,115 @@ async function fetchHealth() {
   }
 }
 
+let allLoadedSamples = [];
+
+function renderPresetsModal(samples) {
+  const gridCar = document.getElementById('presets-grid-car');
+  const gridPed = document.getElementById('presets-grid-pedestrian');
+  const gridCyc = document.getElementById('presets-grid-cyclist');
+
+  if (!gridCar || !gridPed || !gridCyc) return;
+  gridCar.innerHTML = '';
+  gridPed.innerHTML = '';
+  gridCyc.innerHTML = '';
+
+  samples.forEach(s => {
+    const card = document.createElement('div');
+    card.className = 'preset-modal-card' + (s.id === state.sampleId ? ' active' : '');
+    card.setAttribute('data-id', s.id);
+
+    // Determine density tag
+    let densityTag = 'Medium';
+    let densityClass = '';
+    if (s.point_count >= 1000) {
+      densityTag = 'Dense';
+      densityClass = 'dense';
+    } else if (s.point_count >= 400) {
+      densityTag = 'Med-Dense';
+    } else if (s.point_count <= 25) {
+      densityTag = 'Boundary';
+      densityClass = 'boundary';
+    } else if (s.point_count <= 100) {
+      densityTag = 'Sparse';
+    }
+
+    const dims = s.dimensions ? `${s.dimensions[0]} × ${s.dimensions[1]} × ${s.dimensions[2]}m` : '';
+
+    card.innerHTML = `
+      <div class="card-top">
+        <span class="card-pts font-mono">${s.point_count} pts</span>
+        <span class="card-density-badge ${densityClass}">${densityTag}</span>
+      </div>
+      <div class="card-bottom">
+        <span class="card-frame">Frame #${s.kitti_frame || '--'}</span>
+        <span class="card-dims">${dims}</span>
+      </div>
+    `;
+
+    card.addEventListener('click', () => {
+      selectSample(s.id);
+      closePresetsModal();
+    });
+
+    if (s.class_name === 'Car') gridCar.appendChild(card);
+    else if (s.class_name === 'Pedestrian') gridPed.appendChild(card);
+    else if (s.class_name === 'Cyclist') gridCyc.appendChild(card);
+  });
+}
+
+function selectSample(sampleId) {
+  state.sampleId = sampleId;
+  const sample = allLoadedSamples.find(s => s.id === sampleId);
+  const triggerLabel = document.getElementById('current-sample-label');
+  if (triggerLabel && sample) {
+    const icon = sample.class_name === 'Car' ? '🚗' : (sample.class_name === 'Pedestrian' ? '🚶' : '🚴');
+    triggerLabel.textContent = `${icon} ${sample.class_name} (${sample.point_count} pts)`;
+  }
+
+  // Update active state in modal
+  document.querySelectorAll('.preset-modal-card').forEach(c => {
+    c.classList.toggle('active', c.getAttribute('data-id') === sampleId);
+  });
+
+  fetchPrediction();
+}
+
+function openPresetsModal() {
+  const modal = document.getElementById('modal-presets');
+  if (modal) modal.style.display = 'flex';
+}
+
+function closePresetsModal() {
+  const modal = document.getElementById('modal-presets');
+  if (modal) modal.style.display = 'none';
+}
+
 async function fetchSamples() {
   try {
     const res = await fetch('/api/samples');
     if (!res.ok) return;
     const samples = await res.json();
     if (!samples || samples.length === 0) return;
+    allLoadedSamples = samples;
 
+    renderPresetsModal(samples);
+
+    // Keep hidden preset-selector synced for compatibility
     const selector = document.getElementById('preset-selector');
-    selector.innerHTML = '';
-
-    samples.forEach((s, idx) => {
-      const btn = document.createElement('button');
-      btn.className = 'preset-btn' + (idx === 0 ? ' active' : '');
-      btn.setAttribute('data-id', s.id);
-      
-      const isBoundary = s.point_count < 30 ? ' (Boundary)' : '';
-      btn.textContent = `${s.class_name} (${s.point_count} pts${isBoundary})`;
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        state.sampleId = s.id;
-        fetchPrediction();
+    if (selector) {
+      selector.innerHTML = '';
+      samples.forEach(s => {
+        const btn = document.createElement('button');
+        btn.className = 'preset-btn';
+        btn.setAttribute('data-id', s.id);
+        btn.textContent = `${s.class_name} (${s.point_count} pts)`;
+        btn.addEventListener('click', () => selectSample(s.id));
+        selector.appendChild(btn);
       });
-      selector.appendChild(btn);
-    });
+    }
 
-    state.sampleId = samples[0].id;
-    fetchPrediction();
+    // Default select first sample
+    selectSample(samples[0].id);
   } catch (err) {
     console.error('Failed to load preset samples:', err);
   }
@@ -512,6 +593,27 @@ function bindUiEvents() {
     studio.active.grid.visible = state.showGrid;
   });
 
+  // Preset Modal Open & Close Triggers
+  const btnOpenModal = document.getElementById('btn-open-presets');
+  if (btnOpenModal) btnOpenModal.addEventListener('click', openPresetsModal);
+
+  const btnCloseModal = document.getElementById('btn-close-presets-modal');
+  if (btnCloseModal) btnCloseModal.addEventListener('click', closePresetsModal);
+
+  const btnModalDone = document.getElementById('btn-modal-done');
+  if (btnModalDone) btnModalDone.addEventListener('click', closePresetsModal);
+
+  const modalBackdrop = document.getElementById('modal-presets');
+  if (modalBackdrop) {
+    modalBackdrop.addEventListener('click', (e) => {
+      if (e.target === modalBackdrop) closePresetsModal();
+    });
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closePresetsModal();
+  });
+
   // Custom File Upload
   const btnUpload = document.getElementById('btn-upload-file');
   const fileInput = document.getElementById('file-upload-input');
@@ -537,18 +639,21 @@ function bindUiEvents() {
       }
 
       const detail = await res.json();
-      state.sampleId = detail.id;
+      const uploadedItem = {
+        id: detail.id,
+        class_name: 'Upload',
+        point_count: detail.raw_points,
+        dimensions: [1.0, 1.0, 1.0],
+        kitti_frame: 'custom'
+      };
+      allLoadedSamples.unshift(uploadedItem);
 
-      // Add temporary pill
-      const selector = document.getElementById('preset-selector');
-      document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
-      const newBtn = document.createElement('button');
-      newBtn.className = 'preset-btn active';
-      newBtn.setAttribute('data-id', detail.id);
-      newBtn.textContent = `Upload (${detail.raw_points} pts)`;
-      selector.appendChild(newBtn);
+      const triggerLabel = document.getElementById('current-sample-label');
+      if (triggerLabel) {
+        triggerLabel.textContent = `📁 Upload (${detail.raw_points} pts)`;
+      }
 
-      fetchPrediction();
+      selectSample(detail.id);
     } catch (err) {
       console.error('File upload failed:', err);
     }
