@@ -113,9 +113,15 @@ def reset_default_presets_dir() -> None:
     configure_presets_dir(_DEFAULT_PRESETS_DIR)
 
 
+_LAST_PRESETS_MTIME: float = 0.0
+
+
 def _ensure_initialized() -> None:
-    global _INITIALIZED
-    if not _INITIALIZED:
+    global _INITIALIZED, _LAST_PRESETS_MTIME
+    json_path = _CURRENT_PRESETS_DIR / "presets.json"
+    mtime = json_path.stat().st_mtime if json_path.is_file() else 0.0
+    if not _INITIALIZED or mtime != _LAST_PRESETS_MTIME:
+        _LAST_PRESETS_MTIME = mtime
         _load_presets_from_dir(_CURRENT_PRESETS_DIR)
 
 

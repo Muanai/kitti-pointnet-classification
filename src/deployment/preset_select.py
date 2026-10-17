@@ -20,12 +20,15 @@ def select_presets(
     candidates: List[Candidate],
     per_class_dense: int = 1,
     per_class_sparse: int = 1,
-    vru_boundary: int = 1
+    vru_boundary: int = 1,
+    target_per_class: int = None
 ) -> List[Candidate]:
     """
     Selects a balanced set of real presets across Car, Pedestrian, and Cyclist
     spanning dense, sparse, and VRU boundary conditions, strictly enforcing
     physical cutoff N_min = 16 (ADR-09).
+    If target_per_class is specified, selects that exact number of diverse presets
+    per class spaced across point count quantiles.
     """
     valid = [c for c in candidates if c.n_raw >= 16]
     grouped: Dict[str, List[Candidate]] = {}
@@ -43,6 +46,24 @@ def select_presets(
         # Sort descending by point count
         sorted_cands = sorted(cands, key=lambda x: (x.n_raw, x.id), reverse=True)
 
+        if target_per_class is not None:
+            if len(sorted_cands) <= target_per_class:
+                picked = sorted_cands
+            else:
+                indices = np.linspace(0, len(sorted_cands) - 1, target_per_class, dtype=int)
+                seen_idx = set()
+                picked = []
+                for idx in indices:
+                    if idx not in seen_idx:
+                        seen_idx.add(idx)
+                        picked.append(sorted_cands[idx])
+            for c in picked:
+                if c.id not in chosen_ids:
+                    chosen.append(c)
+                    chosen_ids.add(c.id)
+            continue
+
+        # Default 3-tier selection
         # 1. Dense candidates
         for c in sorted_cands[:per_class_dense]:
             if c.id not in chosen_ids:

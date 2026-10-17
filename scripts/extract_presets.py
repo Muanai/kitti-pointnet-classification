@@ -112,12 +112,12 @@ def extract_real_presets(
 
         # Check if we have ample candidates for all 3 classes
         counts = {c: sum(1 for x in candidates if x.class_name == c) for c in ["Car", "Pedestrian", "Cyclist"]}
-        if counts["Car"] >= 20 and counts["Pedestrian"] >= 20 and counts["Cyclist"] >= 15:
+        if counts["Car"] >= 25 and counts["Pedestrian"] >= 25 and counts["Cyclist"] >= 20:
             print(f"[Preset Extractor] Gathered sufficient candidate pool at frame index {f_idx}: {counts}")
             break
 
     print(f"[Preset Extractor] Extracted total {len(candidates)} raw candidate objects.")
-    selected = select_presets(candidates, per_class_dense=2, per_class_sparse=2, vru_boundary=1)
+    selected = select_presets(candidates, target_per_class=6)
 
     print(f"[Preset Extractor] Selected {len(selected)} diverse presets across archetypes:")
     metadata_list = []
