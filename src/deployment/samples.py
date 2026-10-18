@@ -95,7 +95,8 @@ def _load_presets_from_dir(dir_path: Path) -> None:
             class_name=cname,
             raw_points=n_pts,
             points=norm_pts.tolist(),
-            dimensions=dims
+            dimensions=dims,
+            behavior=item.get("behavior")
         )
 
     _INITIALIZED = True
@@ -133,7 +134,8 @@ def get_curated_samples() -> List[SampleMetadata]:
             id=detail.id,
             class_name=detail.class_name,
             point_count=detail.raw_points,
-            dimensions=detail.dimensions or [1.0, 1.0, 1.0]
+            dimensions=detail.dimensions or [1.0, 1.0, 1.0],
+            behavior=detail.behavior
         )
         for detail in _PRESET_REGISTRY.values()
         if not detail.id.startswith("custom_")

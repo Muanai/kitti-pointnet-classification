@@ -60,6 +60,7 @@ class SampleMetadata(BaseModel):
     class_name: str
     point_count: int
     dimensions: List[float] = Field(default_factory=list, description="[length, width, height] in meters")
+    behavior: Optional[str] = None
 
 
 class SampleDetail(BaseModel):
@@ -68,6 +69,7 @@ class SampleDetail(BaseModel):
     raw_points: int
     points: List[List[float]]
     dimensions: Optional[List[float]] = None
+    behavior: Optional[str] = None
 
 
 class CellStatusModel(BaseModel):
