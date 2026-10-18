@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PointNet KITTI Studio | Double Sparsity 3D Evaluation</title>
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=11">
   <!-- Load Three.js and OrbitControls via Local Vendored ES Modules -->
   <script type="importmap">
     {
@@ -16,18 +16,35 @@
   </script>
 </head>
 <body>
-  <!-- Header Bar -->
+  <!-- Unified Studio Header Bar (Ollama Minimalist Toolbar) -->
   <header class="header-bar">
     <div class="brand">
       <h1>PointNet KITTI Double Sparsity Studio</h1>
     </div>
 
+    <!-- Center Camera Controls Cluster -->
+    <div class="header-center">
+      <div id="camera-presets-toolbar" class="camera-presets-group">
+        <button id="btn-view-iso" class="btn-camera-view active" data-view="iso" title="Isometric 3D Perspective">3D</button>
+        <button id="btn-view-bev" class="btn-camera-view" data-view="bev" title="Bird's Eye View (Top-Down)">BEV</button>
+        <button id="btn-view-side" class="btn-camera-view" data-view="side" title="Side Profile View">Side</button>
+        <button id="btn-view-front" class="btn-camera-view" data-view="front" title="Front Silhouette View">Front</button>
+        <button id="btn-view-reset" class="btn-camera-view" data-view="reset" title="Reset View & Zoom">↺ Reset</button>
+      </div>
+
+      <!-- Camera Sync Toggle Switch (Pill with sliding circle) -->
+      <button id="btn-camera-sync" class="camera-sync-toggle active" type="button" role="switch" aria-checked="true" title="Synchronize camera movements between viewports">
+        <span class="sync-switch-track">
+          <span class="sync-switch-thumb"></span>
+        </span>
+        <span class="label">Sync camera</span>
+      </button>
+    </div>
+
     <div class="header-controls">
-      <!-- Ollama-style Pill Trigger Button that opens popup modal -->
+      <!-- Ollama-style Primary Black Pill Button that opens popup modal -->
       <button id="btn-open-presets" class="btn-preset-trigger" title="Select a 3D object sample from KITTI dataset">
-        <span id="current-sample-label">Select 3D Object...</span>
-        <span class="preset-trigger-badge">18 Samples</span>
-        <span class="preset-trigger-arrow">▾</span>
+        <span id="current-sample-label">Select sample</span>
       </button>
 
       <!-- Kept in DOM for script/test reference -->
@@ -44,7 +61,7 @@
       <div class="modal-header">
         <div class="modal-title-group">
           <h2>Select KITTI 3D Object</h2>
-          <p class="modal-subtitle">18 curated test-split instances across 3 classes with diverse point densities</p>
+          <p class="modal-subtitle">Curated test-split instances across classes, including boundary degradation flips</p>
         </div>
         <button id="btn-close-presets-modal" class="btn-modal-close" aria-label="Close dialog">✕</button>
       </div>
@@ -81,29 +98,6 @@
     </div>
   </div>
 
-  <!-- Camera Controls Sub-Header Bar -->
-  <div class="camera-stage-bar">
-    <div class="camera-bar-left">
-      <span class="camera-bar-label">Camera Perspective</span>
-    </div>
-
-    <div class="camera-bar-center">
-      <div id="camera-presets-toolbar" class="camera-presets-group">
-        <button id="btn-view-iso" class="btn-camera-view active" data-view="iso" title="Isometric 3D Perspective">3D</button>
-        <button id="btn-view-bev" class="btn-camera-view" data-view="bev" title="Bird's Eye View (Top-Down)">BEV</button>
-        <button id="btn-view-side" class="btn-camera-view" data-view="side" title="Side Profile View">Side</button>
-        <button id="btn-view-front" class="btn-camera-view" data-view="front" title="Front Silhouette View">Front</button>
-        <button id="btn-view-reset" class="btn-camera-view" data-view="reset" title="Reset View & Zoom">↺ Reset</button>
-      </div>
-    </div>
-
-    <div class="camera-bar-right">
-      <button id="btn-camera-sync" class="btn-camera-sync active" title="Synchronize camera movements between viewports">
-        <span class="label">Camera Sync: ON</span>
-      </button>
-    </div>
-  </div>
-
   <!-- Studio Stage: Synchronized Dual Viewports -->
   <main class="studio-stage">
     <!-- Viewport Kiri: Baseline Reference (D0, M0) -->
@@ -130,24 +124,44 @@
     <!-- Data Sparsity Slider -->
     <div class="control-block">
       <label for="slider-data-sparsity">
-        <span>Data Sparsity (D):</span>
-        <span id="label-data-sparsity" class="slider-val-badge">50% Retained (D1)</span>
+        <span>Data Sparsity</span>
+        <span id="label-data-sparsity" style="display: none;"></span>
       </label>
-      <input type="range" id="slider-data-sparsity" class="slider-custom" min="0" max="3" step="1" value="1">
+      <div class="slider-track-container">
+        <input type="range" id="slider-data-sparsity" class="slider-custom" min="0" max="3" step="1" value="1">
+        <div class="slider-ticks" aria-hidden="true">
+          <div class="slider-tick-item" data-index="0" style="left: 0%;">
+            <span class="slider-tick-dot"></span>
+            <span class="slider-tick-label">100%</span>
+          </div>
+          <div class="slider-tick-item active" data-index="1" style="left: 33.333%;">
+            <span class="slider-tick-dot"></span>
+            <span class="slider-tick-label">50%</span>
+          </div>
+          <div class="slider-tick-item" data-index="2" style="left: 66.667%;">
+            <span class="slider-tick-dot"></span>
+            <span class="slider-tick-label">25%</span>
+          </div>
+          <div class="slider-tick-item" data-index="3" style="left: 100%;">
+            <span class="slider-tick-dot"></span>
+            <span class="slider-tick-label">12.5%</span>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Model Sparsity Radio Group -->
     <div class="control-block">
       <label>
-        <span>Model Pruning (M):</span>
-        <span id="label-model-sparsity" class="slider-val-badge">50% Active (M2)</span>
+        <span>Model Pruning</span>
+        <span id="label-model-sparsity" style="display: none;"></span>
         <span id="model-unavailable-badge" class="badge-unavailable" style="display: none;">Unavailable (Training in progress)</span>
       </label>
       <div id="group-model-sparsity" class="radio-segmented-group">
-        <div class="radio-segmented-item" data-value="m0">M0 (100%)</div>
-        <div class="radio-segmented-item" data-value="m1">M1 (80%)</div>
-        <div class="radio-segmented-item active" data-value="m2">M2 (50%)</div>
-        <div class="radio-segmented-item" data-value="m3">M3 (20%)</div>
+        <div class="radio-segmented-item" data-value="m0">100%</div>
+        <div class="radio-segmented-item" data-value="m1">80%</div>
+        <div class="radio-segmented-item active" data-value="m2">50%</div>
+        <div class="radio-segmented-item" data-value="m3">20%</div>
       </div>
     </div>
 
@@ -227,6 +241,6 @@
     </div>
   </footer>
 
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=11"></script>
 </body>
 </html>

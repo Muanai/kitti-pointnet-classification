@@ -301,13 +301,20 @@ function renderPresetsModal(samples) {
 
     const dims = s.dimensions ? `${s.dimensions[0]} × ${s.dimensions[1]} × ${s.dimensions[2]}m` : '';
 
+    let behaviorBadge = '';
+    if (s.behavior === 'flip') {
+      behaviorBadge = '<span class="card-behavior-badge flip" title="Correct at baseline, flips under sparsity">⚡ Sparsity Flip</span>';
+    } else if (s.behavior === 'fail') {
+      behaviorBadge = '<span class="card-behavior-badge fail" title="Challenging boundary failure">✕ Misclassified</span>';
+    }
+
     card.innerHTML = `
       <div class="card-top">
         <span class="card-pts font-mono">${s.point_count} pts</span>
         <span class="card-density-badge ${densityClass}">${densityTag}</span>
       </div>
       <div class="card-bottom">
-        <span class="card-frame">Frame #${s.kitti_frame || '--'}</span>
+        ${behaviorBadge}
         <span class="card-dims">${dims}</span>
       </div>
     `;
@@ -325,11 +332,6 @@ function renderPresetsModal(samples) {
 
 function selectSample(sampleId) {
   state.sampleId = sampleId;
-  const sample = allLoadedSamples.find(s => s.id === sampleId);
-  const triggerLabel = document.getElementById('current-sample-label');
-  if (triggerLabel && sample) {
-    triggerLabel.textContent = `${sample.class_name} (${sample.point_count} pts)`;
-  }
 
   // Update active state in modal
   document.querySelectorAll('.preset-modal-card').forEach(c => {
@@ -554,14 +556,35 @@ function bindUiEvents() {
   // Data Sparsity Slider
   const slider = document.getElementById('slider-data-sparsity');
   const sliderLabel = document.getElementById('label-data-sparsity');
+  const tickItems = document.querySelectorAll('.slider-tick-item');
+
+  const updateSliderTicks = (activeIdx) => {
+    tickItems.forEach(item => {
+      const idx = parseInt(item.getAttribute('data-index'), 10);
+      item.classList.toggle('active', idx === activeIdx);
+    });
+  };
+
   slider.addEventListener('input', (e) => {
     const idx = parseInt(e.target.value, 10);
     state.dLevel = idx;
     state.dataSparsityRatio = SPARSITY_RATIOS[idx];
     sliderLabel.textContent = SPARSITY_LABELS[idx];
+    updateSliderTicks(idx);
     updateModelButtonStates();
     fetchPrediction();
   });
+
+  // Allow clicking on any of the 4 tick marks directly
+  tickItems.forEach(item => {
+    item.addEventListener('click', () => {
+      const idx = parseInt(item.getAttribute('data-index'), 10);
+      slider.value = idx;
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  });
+
+  updateSliderTicks(state.dLevel);
 
   // Model Sparsity Segmented Radio Group
   document.querySelectorAll('#group-model-sparsity .radio-segmented-item').forEach(item => {
@@ -569,19 +592,24 @@ function bindUiEvents() {
       document.querySelectorAll('#group-model-sparsity .radio-segmented-item').forEach(i => i.classList.remove('active'));
       e.target.classList.add('active');
       state.modelSparsityLevel = e.target.getAttribute('data-value');
-      document.getElementById('label-model-sparsity').textContent = e.target.textContent;
+      const labelModel = document.getElementById('label-model-sparsity');
+      if (labelModel) labelModel.textContent = e.target.textContent;
       fetchPrediction();
     });
   });
 
-  // Camera Sync Toggle Button
+  // Camera Sync Toggle Switch (Pill with sliding knob)
   const btnSync = document.getElementById('btn-camera-sync');
-  btnSync.addEventListener('click', () => {
-    state.cameraSync = !state.cameraSync;
-    btnSync.classList.toggle('active', state.cameraSync);
-    btnSync.querySelector('.label').textContent = 
-      `Camera Sync: ${state.cameraSync ? 'ON' : 'OFF'}`;
-  });
+  if (btnSync) {
+    btnSync.addEventListener('click', () => {
+      state.cameraSync = !state.cameraSync;
+      btnSync.classList.toggle('active', state.cameraSync);
+      btnSync.setAttribute('aria-checked', state.cameraSync ? 'true' : 'false');
+      btnSync.title = state.cameraSync
+        ? 'Camera sync active: viewports orbit together'
+        : 'Camera sync off: viewports orbit independently';
+    });
+  }
 
   // Visual Overlays Toggles
   document.getElementById('toggle-critical-points').addEventListener('change', (e) => {
@@ -655,11 +683,6 @@ function bindUiEvents() {
         kitti_frame: 'custom'
       };
       allLoadedSamples.unshift(uploadedItem);
-
-      const triggerLabel = document.getElementById('current-sample-label');
-      if (triggerLabel) {
-        triggerLabel.textContent = `Upload (${detail.raw_points} pts)`;
-      }
 
       selectSample(detail.id);
     } catch (err) {
