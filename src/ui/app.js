@@ -16,7 +16,8 @@ const state = {
   currentActivePoints: [],
   currentCriticalIndices: [],
   cellStatuses: {},
-  isSyncing: false
+  isSyncing: false,
+  isModalOpen: false
 };
 
 const SPARSITY_RATIOS = [1.0, 0.5, 0.25, 0.125];
@@ -327,8 +328,7 @@ function selectSample(sampleId) {
   const sample = allLoadedSamples.find(s => s.id === sampleId);
   const triggerLabel = document.getElementById('current-sample-label');
   if (triggerLabel && sample) {
-    const icon = sample.class_name === 'Car' ? '🚗' : (sample.class_name === 'Pedestrian' ? '🚶' : '🚴');
-    triggerLabel.textContent = `${icon} ${sample.class_name} (${sample.point_count} pts)`;
+    triggerLabel.textContent = `${sample.class_name} (${sample.point_count} pts)`;
   }
 
   // Update active state in modal
@@ -340,13 +340,21 @@ function selectSample(sampleId) {
 }
 
 function openPresetsModal() {
+  state.isModalOpen = true;
   const modal = document.getElementById('modal-presets');
   if (modal) modal.style.display = 'flex';
 }
 
 function closePresetsModal() {
+  state.isModalOpen = false;
   const modal = document.getElementById('modal-presets');
   if (modal) modal.style.display = 'none';
+  if (studio.baseline.renderer && studio.baseline.scene && studio.baseline.camera) {
+    studio.baseline.renderer.render(studio.baseline.scene, studio.baseline.camera);
+  }
+  if (studio.active.renderer && studio.active.scene && studio.active.camera) {
+    studio.active.renderer.render(studio.active.scene, studio.active.camera);
+  }
 }
 
 async function fetchSamples() {
@@ -650,7 +658,7 @@ function bindUiEvents() {
 
       const triggerLabel = document.getElementById('current-sample-label');
       if (triggerLabel) {
-        triggerLabel.textContent = `📁 Upload (${detail.raw_points} pts)`;
+        triggerLabel.textContent = `Upload (${detail.raw_points} pts)`;
       }
 
       selectSample(detail.id);
@@ -674,6 +682,7 @@ function bindUiEvents() {
 
 function animate() {
   requestAnimationFrame(animate);
+  if (state.isModalOpen) return;
   studio.baseline.controls.update();
   studio.active.controls.update();
   studio.baseline.renderer.render(studio.baseline.scene, studio.baseline.camera);

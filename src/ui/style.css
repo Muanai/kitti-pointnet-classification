@@ -102,17 +102,6 @@ body {
   gap: var(--space-md);
 }
 
-.brand-badge {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-  font-family: var(--font-sans);
-  font-weight: 600;
-  font-size: 11px;
-  padding: 3px 10px;
-  border-radius: var(--rounded-full);
-  letter-spacing: 0.5px;
-}
-
 .brand h1 {
   font-family: var(--font-display);
   font-size: 18px;
@@ -147,10 +136,6 @@ body {
   background: var(--color-canvas);
   border-color: var(--color-ink);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-}
-
-.preset-trigger-icon {
-  font-size: 14px;
 }
 
 #current-sample-label {
@@ -274,59 +259,52 @@ body {
   gap: var(--space-lg);
 }
 
-/* Floating Camera Toolbar: Centered pill container */
-.floating-camera-toolbar {
-  position: absolute;
-  top: 28px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 50;
+/* Camera Stage Sub-Header Bar (Ollama Minimalist Utility Strip) */
+.camera-stage-bar {
+  background: var(--color-canvas);
+  border-bottom: 1px solid var(--color-hairline);
+  padding: 8px var(--space-xl);
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
-  background: var(--color-canvas);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--rounded-full);
-  padding: 4px 6px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  justify-content: space-between;
+  min-height: 48px;
+  position: relative;
+  z-index: 20;
+}
+
+.camera-bar-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.camera-bar-label {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-charcoal);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.camera-bar-center {
+  display: flex;
+  align-items: center;
 }
 
 .camera-presets-group {
   display: flex;
   align-items: center;
   gap: 2px;
+  background: var(--color-surface-soft);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-full);
+  padding: 3px 4px;
 }
 
 .btn-camera-view {
   background: transparent;
   border: none;
-  color: var(--color-body);
-  font-family: var(--font-sans);
-  font-size: 12px;
-  font-weight: 500;
-  padding: 5px 12px;
-  border-radius: var(--rounded-full);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.btn-camera-view:hover {
-  color: var(--color-ink);
-  background: var(--color-surface-soft);
-}
-
-.btn-camera-view.active {
-  color: var(--color-on-primary);
-  background: var(--color-primary);
-  font-weight: 500;
-}
-
-.btn-camera-sync {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: transparent;
-  border: 1px solid transparent;
   color: var(--color-body);
   font-family: var(--font-sans);
   font-size: 12px;
@@ -337,15 +315,49 @@ body {
   transition: all 0.15s ease;
 }
 
+.btn-camera-view:hover {
+  color: var(--color-ink);
+  background: var(--color-canvas);
+}
+
+.btn-camera-view.active {
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+  font-weight: 600;
+}
+
+.camera-bar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.btn-camera-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--color-surface-soft);
+  border: 1px solid var(--color-hairline);
+  color: var(--color-body);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 14px;
+  border-radius: var(--rounded-full);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
 .btn-camera-sync:hover {
   color: var(--color-ink);
-  background: var(--color-surface-soft);
+  border-color: var(--color-hairline-strong);
+  background: var(--color-canvas);
 }
 
 .btn-camera-sync.active {
   color: var(--color-ink);
   border-color: var(--color-ink);
-  background: var(--color-surface-soft);
+  background: var(--color-canvas);
   font-weight: 600;
 }
 
@@ -375,38 +387,6 @@ body {
   align-items: center;
   pointer-events: none;
   z-index: 10;
-}
-
-.viewport-overlay-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-/* macOS Terminal Traffic Lights */
-.terminal-traffic-lights {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.terminal-traffic-lights .light {
-  width: 10px;
-  height: 10px;
-  border-radius: var(--rounded-full);
-  display: inline-block;
-}
-
-.terminal-traffic-lights .light.red {
-  background: var(--terminal-red);
-}
-
-.terminal-traffic-lights .light.yellow {
-  background: var(--terminal-yellow);
-}
-
-.terminal-traffic-lights .light.green {
-  background: var(--terminal-green);
 }
 
 .viewport-tag {
@@ -718,13 +698,13 @@ body {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 1000;
   padding: var(--space-xl);
-  animation: fadeIn 0.15s ease-out;
+  contain: strict;
+  animation: fadeIn 0.1s ease-out;
 }
 
 @keyframes fadeIn {
@@ -741,12 +721,14 @@ body {
   max-height: 85vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.16);
-  animation: scaleUp 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.12);
+  user-select: text;
+  contain: content;
+  animation: scaleUp 0.1s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes scaleUp {
-  from { transform: scale(0.97); opacity: 0; }
+  from { transform: scale(0.98); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
 }
 
@@ -840,10 +822,12 @@ body {
   border-radius: var(--rounded-md);
   padding: 10px 14px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.05s ease, border-color 0.05s ease;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  user-select: text;
+  contain: layout style;
 }
 
 .preset-modal-card:hover {
@@ -908,9 +892,9 @@ body {
 
 .modal-footer {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
-  padding: 14px 24px;
+  padding: 12px 24px;
   border-top: 1px solid var(--color-hairline);
   background: var(--color-surface-soft);
   border-bottom-left-radius: var(--rounded-lg);
@@ -920,29 +904,22 @@ body {
 .modal-footer-tip {
   font-size: 12px;
   color: var(--color-body);
-}
-
-.btn-modal-done {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-  border: none;
-  font-family: var(--font-sans);
-  font-size: 13px;
-  font-weight: 500;
-  padding: 8px 22px;
-  border-radius: var(--rounded-full);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.btn-modal-done:hover {
-  background: var(--color-ink-deep);
+  text-align: center;
 }
 
 /* --------------------------------------------------------------------------
    Responsive Design (Ollama Breakpoints)
    -------------------------------------------------------------------------- */
 @media (max-width: 1024px) {
+  .camera-stage-bar {
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    justify-content: center;
+    padding: 8px var(--space-md);
+  }
+  .camera-bar-left {
+    display: none;
+  }
   .presets-grid {
     grid-template-columns: repeat(2, 1fr);
   }
