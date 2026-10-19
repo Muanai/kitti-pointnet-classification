@@ -1005,28 +1005,22 @@ body {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--color-body);
+  margin-left: auto;
 }
 
-.preset-modal-card .card-behavior-badge {
+.preset-modal-card .card-behavior-text {
   font-family: var(--font-sans);
-  font-size: 10px;
-  font-weight: 600;
-  padding: 1px 7px;
-  border-radius: var(--rounded-full);
-  display: inline-flex;
-  align-items: center;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
 }
 
-.preset-modal-card .card-behavior-badge.flip {
-  background: #fef3c7;
-  border: 1px solid #fde68a;
-  color: #92400e;
+.preset-modal-card .card-behavior-text.flip {
+  color: #b45309;
 }
 
-.preset-modal-card .card-behavior-badge.fail {
-  background: #fee2e2;
-  border: 1px solid #fca5a5;
-  color: #991b1b;
+.preset-modal-card .card-behavior-text.fail {
+  color: #b91c1c;
 }
 
 .modal-footer {

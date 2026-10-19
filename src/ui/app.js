@@ -301,11 +301,11 @@ function renderPresetsModal(samples) {
 
     const dims = s.dimensions ? `${s.dimensions[0]} × ${s.dimensions[1]} × ${s.dimensions[2]}m` : '';
 
-    let behaviorBadge = '';
+    let behaviorTag = '';
     if (s.behavior === 'flip') {
-      behaviorBadge = '<span class="card-behavior-badge flip" title="Correct at baseline, flips under sparsity">⚡ Sparsity Flip</span>';
+      behaviorTag = '<span class="card-behavior-text flip" title="Correct at baseline, flips under sparsity">Sparsity Flip</span>';
     } else if (s.behavior === 'fail') {
-      behaviorBadge = '<span class="card-behavior-badge fail" title="Challenging boundary failure">✕ Misclassified</span>';
+      behaviorTag = '<span class="card-behavior-text fail" title="Challenging boundary failure">Misclassified</span>';
     }
 
     card.innerHTML = `
@@ -314,7 +314,7 @@ function renderPresetsModal(samples) {
         <span class="card-density-badge ${densityClass}">${densityTag}</span>
       </div>
       <div class="card-bottom">
-        ${behaviorBadge}
+        ${behaviorTag}
         <span class="card-dims">${dims}</span>
       </div>
     `;
