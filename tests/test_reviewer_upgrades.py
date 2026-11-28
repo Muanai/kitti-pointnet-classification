@@ -14,6 +14,15 @@ import torch
 from scipy import sparse
 
 from src.data.preprocess import extract_object_points, load_velodyne, parse_calib, parse_labels
+from src.evaluation.reviewer_upgrades.audit_v3_lidar import (
+    compute_unconditional_metrics,
+    extract_physical_hdl64e_rings,
+)
+from src.evaluation.reviewer_upgrades.audit_v3_stats import (
+    fit_hierarchical_trajectory_lmm,
+    top_magnitude_mask,
+    within_layer_top_magnitude_mask,
+)
 from src.evaluation.reviewer_upgrades.filter_audit import (
     object_box_mask,
     parse_labels_with_metadata,
@@ -262,3 +271,92 @@ def test_fractional_logistic_clustered_sandwich_and_slope():
     assert stats_cl["n_clusters"] == n_clusters
     assert c_cl["coef_log_odds"] > 0.8
     assert c_cl["se_cluster"] > c_uncl["se_cluster"] * 1.3
+
+
+def test_hierarchical_trajectory_lmm_variance_and_singularity():
+    rng = np.random.default_rng(11)
+    # 1. Strong trajectory variance + strong seed variance -> non-singular positive variance recovery
+    seed_eff = {42: -0.02, 1337: 0.0, 2026: 0.02}
+    traj_eff = {(s, d): float(rng.normal(0.0, 0.01)) for s in SEEDS for d in DATA_LEVEL_ORDER}
+    recs_pos: List[Dict[str, Any]] = []
+    for di, d in enumerate(DATA_LEVEL_ORDER):
+        for mi, m in enumerate(MODEL_LEVEL_ORDER):
+            for s in SEEDS:
+                y = 0.90 + 0.01 * (3 - di) - 0.002 * mi + seed_eff[s] + traj_eff[(s, d)] + float(rng.normal(0.0, 0.0005))
+                recs_pos.append({"data_level": d, "model_level": m, "seed": s, "macro_f1": y})
+    fit_pos = fit_hierarchical_trajectory_lmm(recs_pos, target_metric="macro_f1", mode="full", reml=True)
+    assert fit_pos["sigma2_seed"] > 0.0
+    assert fit_pos["sigma2_traj"] > 0.0
+    assert fit_pos["is_singular"] is False
+
+    # 2. Pure iid noise without seed or trajectory effects -> hits boundary singularity cleanly
+    recs_zero: List[Dict[str, Any]] = []
+    for di, d in enumerate(DATA_LEVEL_ORDER):
+        for mi, m in enumerate(MODEL_LEVEL_ORDER):
+            for s in SEEDS:
+                # Zero variation across seeds within cell -> both variances must be 0
+                y = 0.92 - 0.005 * di - 0.002 * mi
+                recs_zero.append({"data_level": d, "model_level": m, "seed": s, "macro_f1": y})
+    fit_zero = fit_hierarchical_trajectory_lmm(recs_zero, target_metric="macro_f1", mode="full", reml=True)
+    assert fit_zero["is_singular"] is True
+    assert fit_zero["icc_within_traj"] < 1e-4
+
+
+def test_unconditional_metrics_empty_clouds():
+    y_true = np.array([0, 0, 1, 1, 2, 2], dtype=np.int64)
+    # 2 empty predictions (-1): one Ped and one Cyc dropped
+    y_pred = np.array([0, 0, 1, -1, 2, -1], dtype=np.int64)
+    um = compute_unconditional_metrics(y_true, y_pred)
+    assert um["uncond_accuracy"] == pytest.approx(4.0 / 6.0)
+    assert um["uncond_recall_car"] == pytest.approx(1.0)
+    assert um["uncond_recall_pedestrian"] == pytest.approx(0.5)
+    assert um["uncond_recall_cyclist"] == pytest.approx(0.5)
+    assert um["uncond_r_ped_empty"] == pytest.approx(0.5)
+    assert um["uncond_r_cyc_empty"] == pytest.approx(0.5)
+    # Precision on Ped = 1/1 = 1.0, Recall = 0.5 -> F1 = 2/3; Car F1 = 1.0; Cyc F1 = 2/3 -> Macro F1 = 7/9
+    assert um["uncond_macro_f1"] == pytest.approx(7.0 / 9.0)
+
+
+def test_physical_hdl64e_ring_detection_synthetic():
+    # Build 64 sequential rings sweeping [0.05 rad, 2*pi - 0.05 rad]
+    pts_list = []
+    expected_rings = []
+    for r in range(64):
+        az = np.linspace(0.05, 2.0 * np.pi - 0.05, 40)
+        x = 10.0 * np.cos(az)
+        y = 10.0 * np.sin(az)
+        z = np.full_like(x, 1.0 - 0.05 * r)
+        pts_list.append(np.column_stack([x, y, z]))
+        expected_rings.append(np.full(40, r, dtype=np.int32))
+    scan = np.vstack(pts_list).astype(np.float32)
+    exp = np.concatenate(expected_rings)
+    rings, n_rings = extract_physical_hdl64e_rings(scan)
+    assert n_rings == 64
+    assert np.array_equal(rings, exp)
+
+
+def test_within_layer_w0_overlap_chance_bounds():
+    rng = np.random.default_rng(123)
+    weights = {
+        "conv1": rng.normal(size=(64, 3)).astype(np.float32),
+        "conv2": rng.normal(size=(128, 64)).astype(np.float32),
+        "conv3": rng.normal(size=(1024, 128)).astype(np.float32),
+        "fc1": rng.normal(size=(512, 1024)).astype(np.float32),
+        "fc2": rng.normal(size=(256, 512)).astype(np.float32),
+        "fc3": rng.normal(size=(3, 256)).astype(np.float32),
+    }
+    keep_counts = {k: int(round(0.2 * v.size)) for k, v in weights.items()}
+    lmask = within_layer_top_magnitude_mask(weights, keep_counts)
+    for k, m in lmask.items():
+        assert int(np.count_nonzero(m)) == keep_counts[k]
+    gmask = top_magnitude_mask(weights, sum(keep_counts.values()))
+    assert sum(int(np.count_nonzero(m)) for m in gmask.values()) == sum(keep_counts.values())
+
+    # Compare within-layer mask vs an independent random mask of the exact same density (~0.2)
+    s = 0.2
+    rand_m = np.zeros_like(lmask["fc1"], dtype=bool)
+    rand_idx = rng.choice(lmask["fc1"].size, size=keep_counts["fc1"], replace=False)
+    rand_m.ravel()[rand_idx] = True
+    jacc = float(np.count_nonzero(lmask["fc1"] & rand_m)) / float(np.count_nonzero(lmask["fc1"] | rand_m))
+    expected_rand_j = s / (2.0 - s)  # 0.2 / 1.8 = 0.1111
+    assert abs(jacc - expected_rand_j) < 0.01
